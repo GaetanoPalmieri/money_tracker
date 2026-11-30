@@ -13368,7 +13368,19 @@ html:root body .tabbar .tab .tab-dot{position:absolute;top:6px;left:calc(50% + 8
    Restano come sono: le opzioni dei selettori a segmenti (.type-opt, 28-31 px: SuiteTap li porta già a 44)
    e l'interruttore dei Riquadri della Home (disegno dell'interruttore, 26 px + 18 di SuiteTap = 44). */
 #views #view-home > .hero.bh-card .bh-chip { min-height: 32px; }
-#views .ps-note .tx-csv-btn, #views #txCsvBtn { min-height: 32px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; margin-top: -8px; }
+/* 1.98.0 — Movimenti: CSV come icona nella barra (ricerca · periodo · CSV) */
+#views #view-transactions #txCsvBtn { flex: none; width: 46px; height: 46px; display: grid; place-items: center; padding: 0; margin: 0; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); }
+#views #view-transactions #txCsvBtn[hidden] { display: none; }
+#views #view-transactions #txCsvBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+/* 1.98.0 — Movimenti più snelli: righe basse, una riga sola (icona · nome · importo), niente categoria e conto sotto */
+html:root:root body #views #view-transactions .tx-row.mv-row { min-height: 50px !important; padding-top: 7px !important; padding-bottom: 7px !important; row-gap: 0 !important; }
+html:root:root body #views #view-transactions .tx-row .mv-meta { display: none !important; }
+html:root:root body #views #view-transactions .tx-row .mv-ic { width: 32px !important; height: 32px !important; border-radius: 10px !important; font-size: 17px !important; }
+html:root:root body #views #view-transactions .tx-row .mv-title { min-width: 0; overflow: hidden; }
+html:root:root body #views #view-transactions .tx-row .mv-name { display: block; font-size: 15.5px !important; font-weight: 650 !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; -webkit-line-clamp: unset !important; }
+html:root:root body #views #view-transactions .tx-row .mv-amt { font-size: 15.5px !important; }
+html:root:root body #views #view-transactions .tx-day-head { margin-top: 14px !important; margin-bottom: 6px !important; }
+html:root:root body #views #view-transactions .ps-note:empty { display: none; }
 #views .section-head .pill-btn, #views .rp-paid-head .pill-btn, #views .rp-see-all, #views #openRPFromHome, #views #seeAllTx { min-height: 32px !important; }
 #views .box-collapse, #overlayRoot .box-collapse { min-width: 32px !important; min-height: 32px !important; }
 #views .mv-row .mv-meta .mv-pay-chip.in-meta, #overlayRoot .mv-row .mv-meta .mv-pay-chip.in-meta { min-height: 32px !important; }

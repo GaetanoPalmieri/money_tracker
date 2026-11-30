@@ -4,22 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Bilancio — Tracker Spese</title>
-<meta name="app-version" content="1.97.0">
+<meta name="app-version" content="1.98.0">
 <meta name="description" content="Tracciamento mensile delle spese con conti multipli, categorie e budget.">
 
 <!-- PWA / iOS home screen -->
-<link rel="manifest" href="manifest.json?v=1.97.0">
+<link rel="manifest" href="manifest.json?v=1.98.0">
 <meta name="theme-color" content="#12181F">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Bilancio">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1.97.0">
-<link rel="icon" href="icons/icon-192.png?v=1.97.0">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=1.98.0">
+<link rel="icon" href="icons/icon-192.png?v=1.98.0">
 
-<link rel="stylesheet" href="style.css?v=1.97.0">
+<link rel="stylesheet" href="style.css?v=1.98.0">
 <!-- Token grafici condivisi dalle 4 app: va caricato per ultimo. -->
-<link rel="stylesheet" href="suite-ui.css?v=1.97.0">
-<link rel="stylesheet" href="suite-tokens.css?v=1.97.0">
+<link rel="stylesheet" href="suite-ui.css?v=1.98.0">
+<link rel="stylesheet" href="suite-tokens.css?v=1.98.0">
 </head>
 <body>
 
@@ -148,6 +148,7 @@
         <button type="button" class="nav-back-btn" data-nav-back aria-label="Torna alla Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <input id="txSearchInput" class="text-input" type="search" placeholder="Cerca nome, nota, categoria o conto">
         <button type="button" class="period-chip" id="txPeriodBtn" aria-label="Scegli il periodo"></button>
+        <button type="button" class="tx-csv-btn" id="txCsvBtn" aria-label="Esporta in CSV i movimenti che vedi" title="Esporta in CSV" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19h14"/></svg></button>
       </div>
       <div class="tx-custom-range" id="txCustomRange" hidden>
         <label>Dal <input id="txDateFrom" type="date" class="text-input"></label>
@@ -1124,7 +1125,7 @@
   </div>
 </template>
 
-<script src="suite.js?v=1.97.0"></script>
-<script src="app.js?v=1.97.0"></script>
+<script src="suite.js?v=1.98.0"></script>
+<script src="app.js?v=1.98.0"></script>
 </body>
 </html>

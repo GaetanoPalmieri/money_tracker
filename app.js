@@ -2818,7 +2818,7 @@ function renderTransactionsView(){
     const {income,expense,net}=sumTransactions(all);
     const fName=[txCatFilter?categoriesById()[txCatFilter]?.name:txAccFilter?accounts[txAccFilter]?.name:"",txExtraLabel()].filter(Boolean).join(" · ");
     sum.innerHTML=periodSumHtml(income,expense,net,[txSearchQuery?`“${escapeHtml(txSearchQuery)}”`:"",fName?escapeHtml(fName):""].filter(Boolean).join(" · ")); /* 1.97.0 — senza conteggio e netto */
-    if(all.length){ const note=sum.querySelector(".ps-note"); if(note) note.insertAdjacentHTML("beforeend",`<button type="button" class="tx-csv-btn" id="txCsvBtn" aria-label="Esporta in CSV i movimenti che vedi">⤓ CSV</button>`); }
+    { const cb=document.getElementById("txCsvBtn"); if(cb) cb.hidden=!all.length; } /* 1.98.0 — CSV nella barra in alto (prima sopra i filtri) */
     let chipsEl=document.getElementById("txChips");
     if(!chipsEl){ chipsEl=document.createElement("div"); chipsEl.id="txChips"; sum.after(chipsEl); }
     const sl=chipsEl.querySelector(".mchips")?.scrollLeft||0;
