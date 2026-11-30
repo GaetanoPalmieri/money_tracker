@@ -9160,10 +9160,10 @@ html.view-more body #toggleBalanceFixed.eye-fixed {
 }
 .period-sum .ps-tile {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
+  flex-direction: column; /* 1.97.0 — etichetta sopra, cifra grande sotto */
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 14px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
   background: color-mix(in srgb, var(--card) 70%, transparent);
@@ -12188,11 +12188,11 @@ html:root:root body #views #view-transactions .mv-row .mv-amt.income {
 html:root:root body #views #view-transactions .mv-row .mv-amt.transfer {
   color: var(--ink-soft) !important;
 }
-html:root:root body #views #view-transactions .tx-day-head b.neg {
-  color: var(--ink-soft);
+html:root:root body #views #view-transactions .tx-day-head b {
+  display: none; /* 1.97.0 — niente totale del giorno */
 }
 html:root:root body #views #view-transactions .period-sum .ps-tile.out b {
-  color: var(--ink);
+  color: var(--rust, #e0614f);
 }
 html:root:root body #views #view-transactions .mchips .mchip b:not(.in) {
   color: var(--ink-soft);
@@ -12206,16 +12206,21 @@ html:root:root body #views #view-transactions .tx-day-head b {
   font-weight: 600;
 }
 html:root:root body #views #view-transactions .period-sum .ps-tile b {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 24px; /* 1.97.0 — totali in evidenza */
+  font-weight: 800;
+  letter-spacing: -.02em;
+  line-height: 1.1;
 }
 html:root:root body #views #view-transactions .period-sum .ps-tile span {
   font-size: 12.5px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
 }
-html:root:root body #views #view-transactions .mchips .mchip b {
-  font-size: 11.5px;
-  font-weight: 700;
+html:root:root body #views #view-transactions .mchips .mchip b,
+html:root:root body #views #view-transactions .mchips .mchip i {
+  display: none; /* 1.97.0 — filtri senza importi né conteggi */
 }
+html:root:root body #views #view-transactions .ps-note:not(:has(.tx-csv-btn)):empty { display: none; }
 #views .acc-badges {
   display: inline-flex;
   flex-wrap: wrap;
@@ -12769,6 +12774,44 @@ html:root body #views .es-link { padding: 0; border: 0; background: none; font: 
 .ui-ring svg { display: block; overflow: visible; }
 .ui-ring circle { transition: stroke-dasharray .35s ease, stroke-dashoffset .35s ease; }
 .ui-ring-track { stroke: color-mix(in srgb, var(--ink) 11%, transparent); }
+/* 1.97.0 — CONTI E BUDGET PIÙ "VETRO": riquadri più trasparenti con riflesso e bordo chiaro, anelli traslucidi con alone */
+html:root body #views #view-accounts .acx-hero,
+html:root body #views #view-accounts #accountsListBlock,
+html:root body #views #view-accounts .acx-fold,
+html:root body #views #view-estimates #estTabBudget > .pl-block,
+html:root body #views #budgetPlanner .pl-card {
+  background:
+    linear-gradient(145deg, color-mix(in srgb, #fff 13%, transparent) 0%, color-mix(in srgb, #fff 3%, transparent) 46%, color-mix(in srgb, var(--emerald) 7%, transparent) 100%),
+    color-mix(in srgb, var(--card) 30%, transparent) !important;
+  border: 1px solid color-mix(in srgb, #fff 16%, transparent) !important;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 22%, transparent), 0 18px 40px -22px rgba(0,0,0,.55) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(1.8) !important;
+  backdrop-filter: blur(26px) saturate(1.8) !important;
+}
+html:root body #views #view-accounts .acx-list,
+html:root body #views #budgetPlanner .pl-group {
+  background: color-mix(in srgb, #fff 4%, transparent) !important;
+  border-color: color-mix(in srgb, #fff 10%, transparent) !important;
+}
+html:root body #views #view-accounts .acx-eff .effective-row {
+  background: color-mix(in srgb, #fff 6%, transparent) !important;
+  border: 1px solid color-mix(in srgb, #fff 12%, transparent) !important;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+#view-accounts .ui-ring svg circle:not(.ui-ring-track), #budgetPlanner .ui-ring svg circle:not(.ui-ring-track) {
+  stroke-opacity: .78;
+  filter: drop-shadow(0 2px 6px rgba(0,0,0,.28));
+}
+#view-accounts .ui-ring .ui-ring-track, #budgetPlanner .ui-ring .ui-ring-track { stroke: color-mix(in srgb, #fff 9%, transparent); }
+#view-accounts .ui-ring .ui-ring-c, #budgetPlanner .ui-ring .ui-ring-c {
+  inset: 18%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, color-mix(in srgb, #fff 20%, transparent), color-mix(in srgb, #fff 4%, transparent) 70%);
+  border: 1px solid color-mix(in srgb, #fff 18%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 25%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+
 .ui-ring-pace { stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; opacity: .75; }
 .ui-ring-c { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0; text-align: center; line-height: 1.1; font-variant-numeric: tabular-nums; pointer-events: none; }
 .ui-ring-c small { font-size: 10.5px; font-weight: 700; color: var(--ink-soft); letter-spacing: .01em; }
@@ -13049,7 +13092,7 @@ html:root body #views .dp-step.done .dp-step-txt b { text-decoration: line-throu
   font-size: 11px;
 }
 
-.pl-uniq-in{display:block;margin:6px 0 4px 34px;font-size:12px}
+html:root body #views .pl-gbody .pl-uniq-in{display:inline-flex;align-items:center;gap:5px;width:auto;margin:8px 0 6px 14px;padding:6px 12px;border-radius:999px;background:color-mix(in srgb,var(--ink) 7%,transparent);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);font-size:12.5px;font-weight:700;line-height:1.2;color:var(--ink-soft);text-align:left;white-space:nowrap}
 
 
 /* ===== Bilancio 1.91.0 — Resoconto del piano ===== */
@@ -13373,8 +13416,8 @@ html body .ss-wrap.sp-pop .sp-title, html body .ss-wrap.sp-pop .sp-tx small { fo
 #overlayRoot #sheetEstimateForm .est-done-btn[hidden], .sheet .est-done-btn[hidden] { display: none; }
 
 /* v1.94.3 — Home e R&P senza titolo in alto ("Home", "Ricorrenti"): la barra del mese torna in cima, sotto la Dynamic
-   Island. Il titolo resta nelle altre schede (Stime, Statistiche, Conti). */
-#views #view-home > .suite-page-title, #views #view-recurring > .suite-page-title { display: none !important; }
+   Island. 1.97.0 — anche Stime (il mese scendeva troppo, con spazio vuoto sopra). Il titolo resta in Statistiche e Conti. */
+#views #view-home > .suite-page-title, #views #view-recurring > .suite-page-title, #views #view-estimates > .suite-page-title { display: none !important; }
 
 /* v1.94.3 — Conti: l'etichetta del conto è testo piccolo su una riga (puntini se è lunga), non più una pastiglia grande
    che finiva sopra la variazione del mese. Principale e Risparmio restano pastiglie, più piccole. */

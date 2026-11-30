@@ -1605,6 +1605,11 @@ function renderDailyCard({pending,mainAccount,mainBalance,lastDay,today}){
   const home=document.getElementById("view-home"), hero=home?.querySelector(":scope > .hero"); if(!hero) return;
   let box=document.getElementById("dailyCard");
   const now=new Date(), cur=viewYear===now.getFullYear()&&viewMonth===now.getMonth()&&(periodModes.home||"month")==="month";
+  /* 1.97.0 — tolti "Puoi spendere X al giorno" e gli avvisi di ritmo: resta solo l'avviso dei soldi riservati del piano */
+  box?.remove(); document.getElementById("paceAlerts")?.remove();
+  if(!cur){ document.getElementById("homeGuards")?.remove(); return; }
+  try{ renderHomeGuards(hero); }catch(e){ console.warn("avvisi piano",e); }
+  return;
   if(!cur){ box?.remove(); document.getElementById("paceAlerts")?.remove(); document.getElementById("homeGuards")?.remove(); return; }
   if(!box){ box=document.createElement("button"); box.type="button"; box.id="dailyCard"; box.className="daily-card"; box.dataset.noIcon=""; hero.after(box);
     box.addEventListener("click",()=>{ setEstTab("est"); switchView("estimates"); window.scrollTo({top:0}); }); }
@@ -1718,7 +1723,9 @@ function renderHomePlanStep(){
   let box=document.getElementById("homePlanStep");
   const P=planData(), steps=P&&Array.isArray(P.steps)?P.steps.filter(x=>x&&!x.done).sort((a,b)=>String(a.month).localeCompare(String(b.month))):[];
   if(!steps.length){ box?.remove(); return; }
-  const anchor=document.getElementById("paceAlerts")||document.getElementById("dailyCard")||home.querySelector(":scope > .hero"); if(!anchor) return;
+  /* 1.97.0 — la tappa del piano va dopo Movimenti, Budget e Stime (prima stava subito sotto il saldo) */
+  const sb=[document.getElementById("estHomeBlock"),document.getElementById("budgetHomeBlock")].filter(x=>x&&x.parentElement===home);
+  const anchor=sb.sort((a,b)=>a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1).pop()||home.querySelector(":scope > .hero"); if(!anchor) return;
   if(!box){ box=document.createElement("button"); box.type="button"; box.id="homePlanStep"; box.className="plan-step-home"; box.dataset.noIcon="";
     box.addEventListener("click",()=>{ setEstTab("plan"); switchView("estimates"); window.scrollTo({top:0}); }); }
   if(box.previousElementSibling!==anchor) anchor.after(box);
@@ -2082,7 +2089,7 @@ function renderHomeGuards(anchor){
   if(!anchor) return; let box=document.getElementById("homeGuards");
   const now=new Date(), key=estMonthKey(now.getFullYear(),now.getMonth()), rows=[];
   const hasBet=(state.categories||[]).some(c=>/scommess/i.test(String(c.name||"")));
-  if(hasBet){ const b=planBetNet(key), cap=betCap(); if(b.net<-cap-0.004) rows.push(`<span class="hg-line bet" data-bet-open role="button" tabindex="0" aria-label="Scommesse del mese: apri il dettaglio">${uiIcon("dice",15)} Scommesse: <b>${balancesHidden?"••••":fmt(-b.net)}</b> persi a ${MESI[now.getMonth()].toLowerCase()}${cap>0.004?` · tetto ${balancesHidden?"••••":fmt(cap)}`:" · obiettivo 0 €"}</span><button type="button" class="pa-ic" data-bet-cap data-no-icon aria-label="Tetto scommesse">${uiIcon("gear")}</button>`); }
+  if(false&&hasBet){ /* 1.97.0 — avviso Scommesse tolto dalla Home */ const b=planBetNet(key), cap=betCap(); if(b.net<-cap-0.004) rows.push(`<span class="hg-line bet" data-bet-open role="button" tabindex="0" aria-label="Scommesse del mese: apri il dettaglio">${uiIcon("dice",15)} Scommesse: <b>${balancesHidden?"••••":fmt(-b.net)}</b> persi a ${MESI[now.getMonth()].toLowerCase()}${cap>0.004?` · tetto ${balancesHidden?"••••":fmt(cap)}`:" · obiettivo 0 €"}</span><button type="button" class="pa-ic" data-bet-cap data-no-icon aria-label="Tetto scommesse">${uiIcon("gear")}</button>`); }
   const P=planData();
   (P&&P.pots||[]).forEach(p=>{ const a=state.accounts.find(x=>x.id===p.accountId); if(!a) return; const need=planPotReserveTarget(p), bal=round2(accountBalance(a.id));
     if(need>0.004&&planSpendAccount(a.id)&&bal<need-0.004) rows.push(`<span class="hg-line low">${uiIcon("buoy",15)} ${escapeHtml(a.name)}: <b>${balancesHidden?"••••":fmt(bal)}</b>, sotto i ${balancesHidden?"••••":fmt(need)} riservati a "${escapeHtml(p.name||"")}"</span>`); });
@@ -2151,7 +2158,7 @@ function planReviewHtml(P,{loans,live,pots,etaPg,curKey}){
       const [y,m]=lk.split("-").map(Number), nx=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`; (ends[nx]=ends[nx]||{sum:0,names:[]}); ends[nx].sum+=x.each; ends[nx].names.push(x.r.name||"rata"); });
     Object.keys(ends).sort().forEach(k=>chk.push(["tip",`Da ${planShortMonth(k)} +${e0(ends[k].sum)} al mese (${ends[k].names.join(", ")})`])); }
   { const prev=(()=>{ const [y,m]=curKey.split("-").map(Number); return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`; })();
-    [[curKey,"questo mese"],[prev,planMonthLabel(prev).toLowerCase()]].forEach(([k,lbl])=>{ const b=planBetNet(k); if(b.out>0&&b.net<0) chk.push(["warn",`Scommesse ${lbl}: −${e0(-b.net)}`]); }); }
+    void prev; /* 1.97.0 — avviso Scommesse tolto dal resoconto */ }
   const ICK={warn:"⚠️",ok:"✅",info:"ℹ️",tip:"💡"};
   return `<div class="pl-card dp-card pr-card"><div class="dp-h">📋 Resoconto del piano <small>si aggiorna da solo</small></div>
     <div class="pr-kpis">
@@ -2365,7 +2372,7 @@ function renderBudgetPlanner(force){
         <span class="pl-name" data-gtoggle><i class="pl-dot" style="background:${g.m?safeColor(g.m.color,"#8a8f98"):"#8a8f98"}"></i><span class="pl-emo" aria-hidden="true">${escapeHtml(firstGlyph(g.m?.emoji||"🏷️"))}</span><span class="pl-txt"><b>${escapeHtml(g.m?.name||"Senza macrocategoria")}</b><small>${g.cats.length} ${g.cats.length===1?"categoria":"categorie"}${uniq?" · budget unico":""}</small></span></span>
         ${uniq?plInput(mb,`data-bud="macro" aria-label="Budget unico ${escapeHtml(g.m.name)}"`,"—"):`<span class="pl-gsum" data-gsum>${sum>0?sh(sum):"—"}</span>`}
       </div>
-      <div class="pl-gbody"${open?"":" hidden"}>${g.cats.map(c=>catRow(c,mb>0)).join("")}${!uniq&&g.m?`<button type="button" class="pl-link pl-uniq-in" data-uniq="${escapeHtml(g.m.id)}">${uiIcon("plus",14)} Un budget unico per tutto il gruppo</button>`:""}</div>
+      <div class="pl-gbody"${open?"":" hidden"}>${g.cats.map(c=>catRow(c,mb>0)).join("")}${!uniq&&g.m?`<button type="button" class="pl-link pl-uniq-in" data-uniq="${escapeHtml(g.m.id)}">${uiIcon("plus",13)} Budget unico</button>`:""}</div>
     </div>`;
   };
   const target=Number(state.budgetTarget)>0?Number(state.budgetTarget):0;
@@ -2781,7 +2788,7 @@ function activateRowFromKeyboard(row,callback){
 /* v1.61.0 — Riepilogo entrate/uscite sotto la scelta della data (Vedi tutti: movimenti e R&P). */
 function periodSumHtml(income,expense,net,caption){
   const s=v=>balancesHidden?"••••":fmt(v);
-  return `<div class="ps-tiles"><div class="ps-tile in"><span>Entrate</span><b>${income>0.004?"+":""}${s(income)}</b></div><div class="ps-tile out"><span>Uscite</span><b>${expense>0.004?"−":""}${s(expense)}</b></div></div><p class="ps-note">${caption}${Math.abs(net)>0.004?` · netto ${net>=0?"+":"−"}${s(Math.abs(net))}`:""}</p>`;
+  return `<div class="ps-tiles"><div class="ps-tile in"><span>Entrate</span><b>${income>0.004?"+":""}${s(income)}</b></div><div class="ps-tile out"><span>Uscite</span><b>${expense>0.004?"−":""}${s(expense)}</b></div></div><p class="ps-note">${caption}</p>`;
 }
 function renderTransactionsView(){
   const pbtn=document.getElementById("txPeriodBtn"); if(pbtn) pbtn.innerHTML=`<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 10h16M9 3v4M15 3v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>${periodLabel("transactions")}</span>`;
@@ -2810,7 +2817,7 @@ function renderTransactionsView(){
     const show=v=>balancesHidden?"••••":fmt(v);
     const {income,expense,net}=sumTransactions(all);
     const fName=[txCatFilter?categoriesById()[txCatFilter]?.name:txAccFilter?accounts[txAccFilter]?.name:"",txExtraLabel()].filter(Boolean).join(" · ");
-    sum.innerHTML=periodSumHtml(income,expense,net,`${all.length} ${all.length===1?"movimento":"movimenti"}${txSearchQuery?` per “${escapeHtml(txSearchQuery)}”`:""}${fName?` · ${escapeHtml(fName)}`:""}`);
+    sum.innerHTML=periodSumHtml(income,expense,net,[txSearchQuery?`“${escapeHtml(txSearchQuery)}”`:"",fName?escapeHtml(fName):""].filter(Boolean).join(" · ")); /* 1.97.0 — senza conteggio e netto */
     if(all.length){ const note=sum.querySelector(".ps-note"); if(note) note.insertAdjacentHTML("beforeend",`<button type="button" class="tx-csv-btn" id="txCsvBtn" aria-label="Esporta in CSV i movimenti che vedi">⤓ CSV</button>`); }
     let chipsEl=document.getElementById("txChips");
     if(!chipsEl){ chipsEl=document.createElement("div"); chipsEl.id="txChips"; sum.after(chipsEl); }
@@ -2830,7 +2837,7 @@ function renderTransactionsView(){
         const label=g.date===today?"Oggi":g.date===yest?"Ieri":d.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"});
         const n=sumTransactions(g.items).net;
         const h=document.createElement("div"); h.className="tx-day-head";
-        h.innerHTML=`<span>${escapeHtml(label.charAt(0).toUpperCase()+label.slice(1))}</span>${Math.abs(n)>0.004?`<b class="${n>0?"pos":"neg"}">${n>0?"+":"−"}${show(Math.abs(n))}</b>`:""}`;
+        h.innerHTML=`<span>${escapeHtml(label.charAt(0).toUpperCase()+label.slice(1))}</span>`; void n; /* 1.97.0 — senza il totale del giorno */
         listEl.appendChild(h);
         const box=document.createElement("div"); box.className="tx-day-group";
         renderTxRows(box,g.items,{compact:true});
@@ -9050,7 +9057,7 @@ function homeLayout(){
   const keys=HOME_BOXES.map(b=>b[0]);
   const order=(L&&Array.isArray(L.order)?L.order.filter(k=>keys.includes(k)):[]);
   keys.forEach((k,i)=>{ if(order.includes(k)) return; const next=keys.slice(i+1).find(x=>order.includes(x)); if(next) order.splice(order.indexOf(next),0,k); else order.push(k); });
-  return {order,off:(L&&L.off)||{}};
+  return {order:homeFirst(order),off:(L&&L.off)||{}};
 }
 /* v1.94.0 — G8 HOME COMPATTA (facoltativa, spenta di base; state.settings.homeCompact, sul telefono "bilancio_home_compact").
    Accesa: sotto la carta del saldo restano "Puoi spendere" e gli avvisi (come sempre), poi Prossime scadenze (al massimo
@@ -9061,9 +9068,11 @@ function homeLayout(){
 const HOME_COMPACT_KEY="bilancio_home_compact", HOME_COMPACT_DONE="bilancio_home_compact_done";
 const HOME_COMPACT_CLOSE=["forecastPanel","savingsBlock"];
 function homeCompactOn(){ const v=settingGet("homeCompact",HOME_COMPACT_KEY,v=>v==="1"); return v===null||v===undefined?true:v===true; } /* 1.95.0 — MG1: accesa di base (si spegne in Altro › Riquadri della Home) */
-function homeCompactOrder(order){
-  const rest=order.filter(k=>k!=="saldo"&&k!=="scadenze"&&k!=="movimenti");
-  return [...(order.includes("saldo")?["saldo"]:[]),"scadenze","movimenti",...rest].filter(k=>order.includes(k));
+function homeCompactOrder(order){ return homeFirst(order); }
+/* 1.97.0 — in Home dopo il saldo vengono sempre Movimenti recenti, Budget e Stime; poi il resto nell'ordine scelto */
+function homeFirst(order){
+  const top=["saldo","movimenti","budget","stime"].filter(k=>order.includes(k));
+  return [...top,...order.filter(k=>!top.includes(k))];
 }
 function homeCompactCollapse(on){
   let done=null; try{ done=localStorage.getItem(HOME_COMPACT_DONE); }catch(_){}
@@ -9087,9 +9096,10 @@ function applyHomeLayout(){
   const els=L.order.map(k=>[k,HOME_BOXES.find(b=>b[0]===k)[2]()]).filter(x=>x[1]);
   if(!els.length) return;
   const marker=document.createComment("home"); home.insertBefore(marker,anchor);
-  els.forEach(([k,el])=>{ home.insertBefore(el,marker); el.classList.toggle("home-off",!!L.off[k]); if(k==="saldo"){ if(notice) home.insertBefore(notice,marker); const rc=document.getElementById("monthRecapCard"); if(rc) home.insertBefore(rc,marker); ["dailyCard","paceAlerts","homeGuards","homePlanStep"].forEach(id=>{ const x=document.getElementById(id); if(x) home.insertBefore(x,marker); }); /* v1.84.0 · v1.93.0: anche l'avviso Scommesse/riservati (prima finiva in fondo) */ } });
+  els.forEach(([k,el])=>{ home.insertBefore(el,marker); el.classList.toggle("home-off",!!L.off[k]); if(k==="saldo"){ if(notice) home.insertBefore(notice,marker); const rc=document.getElementById("monthRecapCard"); if(rc) home.insertBefore(rc,marker); ["dailyCard","paceAlerts","homeGuards"].forEach(id=>{ const x=document.getElementById(id); if(x) home.insertBefore(x,marker); }); /* v1.84.0 · v1.93.0: anche l'avviso Scommesse/riservati (prima finiva in fondo) */ } });
   marker.remove();
   try{ homeSBToggle(); }catch(_){}
+  try{ renderHomePlanStep(); }catch(_){} /* 1.97.0 — dopo Budget e Stime */
 }
 /* v1.85.0 — STIME E BUDGET IN UN RIQUADRO SOLO (Home): un interruttore sopra, se ne vede uno alla volta (si ricorda).
    Se uno dei due è spento nei "Riquadri della Home" l'interruttore non compare. */
