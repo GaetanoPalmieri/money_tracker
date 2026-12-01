@@ -1342,6 +1342,10 @@ function renderSavingsPots(block,P){
   const rows=(P.pots||[]).map(p=>{ const a=state.accounts.find(x=>x.id===p.accountId); if(!a) return null;
     const dep=potDepositsInMonth(a.id,y,m), got=round2(dep.reduce((s,t)=>s+t.amount,0)), T=potTargetInMonth(P,p,y,m);
     return {p,a,dep,got,T,done:T.v>0?got>=T.v-0.5:false}; }).filter(Boolean);
+  /* 1.99.0 — più contenitori sullo stesso conto: i versamenti contano una volta sola, prima per chi ha un obiettivo nel mese */
+  { const byAcc={}; rows.forEach(r=>{ (byAcc[r.a.id]=byAcc[r.a.id]||[]).push(r); });
+    Object.values(byAcc).filter(g=>g.length>1).forEach(g=>{ let left=g[0].got; g.sort((x,z)=>(z.T.v>0)-(x.T.v>0));
+      g.forEach((r,i)=>{ const take=i===g.length-1?left:Math.min(left,r.T.v>0?r.T.v:0); r.got=round2(Math.max(0,take)); left=round2(left-r.got); r.done=r.T.v>0?r.got>=r.T.v-0.5:false; }); }); }
   const tot=round2(rows.reduce((s,r)=>s+r.T.v,0)), gotTot=round2(rows.filter(r=>r.T.v>0).reduce((s,r)=>s+Math.min(r.got,r.T.v),0)); /* 1.95.0 — MG5: contano solo i contenitori con obiettivo, fino all'obiettivo */
   const extraTot=round2(rows.reduce((s,r)=>s+(r.T.v>0?Math.max(0,r.got-r.T.v):r.got),0));
   document.getElementById("savingsTitle").textContent=`Risparmio di ${MESI[m].toLowerCase()}`;
@@ -1980,7 +1984,7 @@ function planStepPot(P,st){
   const d=(P.pots||[]).find(p=>p.role==="debts"), acc=d?state.accounts.find(a=>a.id===d.accountId):null;
   const t=`${st.title||""} ${st.detail||""}`.toLowerCase(), words=[/debit/,/prestit/]; /* v1.93.0 — niente più "poste" fisso: bastano il nome del contenitore e del suo conto */
   if(d&&d.name) words.push(new RegExp(d.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,"\\$&")));
-  if(acc&&acc.name) words.push(new RegExp(acc.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,"\\$&")));
+  if(acc&&acc.name) words.push(new RegExp(`(^|[^a-zà-ù])${acc.name.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}($|[^a-zà-ù])`)); /* 2.0.0 — parola intera: "TR" non deve trovare "tredicesima" */
   return words.some(r=>r.test(t))?"debts":"";
 }
 /* v1.88.0 — LE SPESE IN PROGRAMMA SI TOLGONO DA QUELLO CHE METTI DA PARTE PER I DEBITI (non dal disponibile, non dagli
@@ -2022,19 +2026,17 @@ function planDebtEta(P,pot,bal,loans,live,withProg){
   }
   return out;
 }
-/* v1.91.0 — RESOCONTO DEL PIANO (in cima a Stime › Piano). Tutto calcolato dai dati, si aggiorna da solo:
-   debiti cari da chiudere e mese dell'ultima estinzione, rate al mese oggi e dopo, interessi risparmiati chiudendo prima,
-   le date chiave (estinzioni e obiettivi), la prossima mossa, l'avanzamento delle tappe e i controlli: tappe passate non
-   spuntate, chiusure che slittano, conto del fondo usato anche per le spese, rate fuori dal piano che finiscono,
-   scommesse (il piano dice 0 €). */
 /* v1.92.0 — SOLDI RISERVATI DEI CONTENITORI: un conto dedicato al contenitore (Poste, Revolut) è tutto riservato; su un conto
    usato anche per le spese (TR) è riservato solo quello che ci hai messo con le tappe fatte (o la "quota riservata" scritta
    nel contenitore), fino all'obiettivo. Questi soldi non contano in "Puoi spendere". */
+/* 1.99.0 — più contenitori sullo stesso conto (es. TR, l'unico che rende: fondo emergenza + soldi per i prestiti).
+   Il fondo conta quello che ci hai messo con le sue tappe; il resto del conto è dei prestiti. */
+function planPotShared(p){ const P=planData(); return !!P&&(P.pots||[]).some(q=>q&&q!==p&&q.accountId===p.accountId); }
 function planPotReserve(p){
   const a=state.accounts.find(x=>x.id===p.accountId); if(!a) return 0;
   const bal=Math.max(0,round2(accountBalance(a.id)));
   if(Number(p.reserve)>0) return Math.min(bal,Number(p.reserve));
-  if(!planSpendAccount(a.id)) return bal;
+  if(!planSpendAccount(a.id)&&!planPotShared(p)) return bal;
   return Math.min(bal,planPotReserveTarget(p));
 }
 function planPotReserveTarget(p){
@@ -2045,7 +2047,12 @@ function planPotReserveTarget(p){
 }
 function planReservedTotal(){
   const P=planData(); if(!P) return 0; const seen=new Set();
-  return round2((P.pots||[]).reduce((s,p)=>{ if(!p||seen.has(p.accountId)) return s; seen.add(p.accountId); return s+planPotReserve(p); },0));
+  return round2((P.pots||[]).reduce((s,p)=>{ if(!p||seen.has(p.accountId)) return s; seen.add(p.accountId);
+    if(planPotShared(p)){ /* 1.99.0 — conto condiviso (es. TR): senza spese è tutto messo da parte; con spese, quello che ci hai messo con le tappe */
+      const bal=Math.max(0,round2(accountBalance(p.accountId)));
+      if(!planSpendAccount(p.accountId)) return s+bal;
+      return s+Math.min(bal,round2((P.pots||[]).filter(q=>q&&q.accountId===p.accountId).reduce((x,q)=>x+planPotReserveTarget(q),0))); }
+    return s+planPotReserve(p); },0));
 }
 /* v1.92.0 — TETTO MENSILE DELLE SCOMMESSE: perdita netta del mese (giocato − vinto) oltre il tetto (di base 0 €,
    come le regole del piano) → avviso in Home. Il tetto si cambia con ⚙. */
@@ -2114,66 +2121,9 @@ function planBetNet(key){
     else if(t.type==="income"&&(cats.has(t.categoryId)||/^\s*bet\b/i.test(String(t.name||"")))) inn+=Number(t.amount)||0; });
   return {out:round2(out),inn:round2(inn),net:round2(inn-out)};
 }
-function planReviewHtml(P,{loans,live,pots,etaPg,curKey}){
-  const esc=escapeHtml, e0=v=>balancesHidden?"••••":String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,".")+"\u00a0€";
-  const open=loans.filter(l=>!planLoanClosed(P,l)), ordered=open.filter(l=>l.order);
-  const lvOf=l=>live[l.recurringId], res=l=>planResidual(l,lvOf(l)).v;
-  const estK=l=>{ const k=etaPg?etaPg[l.recurringId]:undefined; return k!=null?planMonthKeyAt(k):""; };
-  const planK=l=>l.closeMonth||estK(l);
-  const debt=ordered.reduce((s,l)=>s+res(l),0), lastK=ordered.map(planK).filter(Boolean).sort().pop()||"";
-  const rateNow=open.reduce((s,l)=>s+(lvOf(l)?lvOf(l).each:0),0), rateAfter=open.filter(l=>!l.order).reduce((s,l)=>s+(lvOf(l)?lvOf(l).each:0),0);
-  let saved=0; ordered.forEach(l=>{ const lv=lvOf(l), k=planMonthsTo(planK(l)); if(!lv||k==null) return; const n=Math.max(0,lv.left-Math.max(0,k)); if(n>0) saved+=lv.each*n-planPV(lv.each,n,planRate(l)); });
-  const steps=(P.steps||[]).slice().sort((a,b)=>String(a.month).localeCompare(String(b.month)));
-  /* date chiave */
-  const tl=ordered.map(l=>({k:planK(l),ic:"✂️",t:l.name||"Prestito"}));
-  pots.filter(x=>x.p.role!=="debts").forEach(x=>{
-    const mine=steps.filter(s=>planStepPot(P,s)===x.p.role&&Number(s.amount)>0);
-    const mixed=planSpendAccount(x.p.accountId);
-    if(x.target>0){ let k=""; if(mixed){ const f=mine.find(s=>!s.done); k=f?f.month:""; } else { const eta=planPotEta(x.p,x.bal,x.target,true); k=eta!=null&&eta>0?planMonthKeyAt(eta):""; }
-      tl.push({k,ic:x.p.role==="emergency"?"🛟":"🎯",t:`${x.p.name||""} ${e0(x.target)}`,lbl:k?"":(x.tl||"")}); }
-    const lastS=mine.map(s=>s.month).sort().pop();
-    if(lastS&&lastS>curKey){ const K=planMonthsTo(lastS); let b=mixed?0:x.bal; for(let k=1;k<=K;k++) b+=planMonthly(x.p,k,true);
-      const tk=x.target>0?(tl.find(t=>t.t===`${x.p.name||""} ${e0(x.target)}`)||{}).k:"";
-      if((!(x.target>0)||b>x.target+0.5)&&tk!==lastS) tl.push({k:lastS,ic:x.p.role==="emergency"?"🛟":"🎯",t:`${x.p.name||""} ~${e0(b)}`}); }
-  });
-  tl.sort((a,b)=>(a.k||"9999").localeCompare(b.k||"9999"));
-  /* prossima mossa */
-  const undone=steps.filter(s=>!s.done), nk=undone.length?undone[0].month:"", ns=undone.filter(s=>s.month===nk);
-  const POT={debts:"🏦",emergency:"🛟",goals:"🎯"}, bySym={};
-  ns.forEach(s=>{ const sym=s.loanId?"✂️":POT[planStepPot(P,s)]||"•"; if(Number(s.amount)>0) bySym[sym]=(bySym[sym]||0)+Number(s.amount); });
-  const doneN=steps.filter(s=>s.done).length, pct=steps.length?Math.round(doneN/steps.length*100):0;
-  /* controlli */
-  const chk=[];
-  const late=undone.filter(s=>s.month<curKey);
-  if(late.length) chk.push(["warn",`${late.length} ${late.length===1?"tappa":"tappe"} in ritardo`]);
-  ordered.forEach(l=>{ const e=estK(l), p=l.closeMonth; if(!e||!p||e===p) return;
-    chk.push([e>p?"warn":"ok",`${l.name}: stima ${planShortMonth(e)}, piano ${planShortMonth(p)}`]); });
-  pots.forEach(x=>{ if(!x.a||!planSpendAccount(x.p.accountId)) return; const r=planPotReserveTarget(x.p);
-    if(r>0.004&&x.bal<r-0.004) chk.push(["warn",`${x.a.name} sotto i ${e0(r)} riservati`]);
-    }); 
-  { const t=salaryLastIncome(), S=(typeof splitData==="function")?splitData():null, sp=S&&S.salary>0?S.salary:0;
-    if(t&&sp&&Math.abs(t.amount-sp)>=30) chk.push(["tip",`Stipendio ${e0(t.amount)}, nel piano ${e0(sp)}`]); }
-  { const inPlan=new Set((P.loans||[]).map(l=>l.recurringId)), ends={};
-    rpdLoans("recurring").filter(x=>!inPlan.has(x.r.id)).forEach(x=>{ const lk=String(x.last||"").slice(0,7); if(!lk||lk<curKey||planMonthsTo(lk)>3) return;
-      const [y,m]=lk.split("-").map(Number), nx=m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`; (ends[nx]=ends[nx]||{sum:0,names:[]}); ends[nx].sum+=x.each; ends[nx].names.push(x.r.name||"rata"); });
-    Object.keys(ends).sort().forEach(k=>chk.push(["tip",`Da ${planShortMonth(k)} +${e0(ends[k].sum)} al mese (${ends[k].names.join(", ")})`])); }
-  { const prev=(()=>{ const [y,m]=curKey.split("-").map(Number); return m===1?`${y-1}-12`:`${y}-${String(m-1).padStart(2,"0")}`; })();
-    void prev; /* 1.97.0 — avviso Scommesse tolto dal resoconto */ }
-  const ICK={warn:"⚠️",ok:"✅",info:"ℹ️",tip:"💡"};
-  return `<div class="pl-card dp-card pr-card"><div class="dp-h">📋 Resoconto del piano <small>si aggiorna da solo</small></div>
-    <div class="pr-kpis">
-      <div class="pr-kpi"><small>Da estinguere</small><b>${e0(debt)}</b><i>${lastK?`→ 0 a ${esc(planShortMonth(lastK))}`:"tutti chiusi"}</i></div>
-      <div class="pr-kpi"><small>Rate al mese</small><b>${e0(rateNow)}</b><i>${lastK&&rateAfter<rateNow?`→ ${e0(rateAfter)} da ${esc(planShortMonth((()=>{ const [y,m]=lastK.split("-").map(Number); return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`; })()))}`:"—"}</i></div>
-      <div class="pr-kpi ok"><small>Interessi risparmiati</small><b>~${e0(saved)}</b><i>chiudendo prima</i></div>
-    </div>
-    ${tl.length?`<div class="pr-tl" aria-label="Date chiave">${tl.map(x=>`<span class="pr-chip"><em>${esc(x.k?planShortMonth(x.k):(x.lbl||"—"))}</em>${x.ic} ${esc(x.t)}</span>`).join("")}</div>`:""}
-    ${nk?`<div class="pr-next${nk<curKey?" late":""}"><small>${nk===curKey?"Questo mese":nk<curKey?"In ritardo":"Prossima mossa"} · ${esc(planMonthLabel(nk))}</small><b>${ns.map(s=>esc(s.title||"")).slice(0,3).join(" · ")}${ns.length>3?` e altre ${ns.length-3}`:""}</b>${Object.keys(bySym).length?`<span>${Object.entries(bySym).map(([k,v])=>`${k} ${e0(v)}`).join(" · ")}</span>`:""}</div>`:""}
-    <div class="pr-prog"><span>Tappe fatte <b>${doneN}/${steps.length}</b></span><i><em style="width:${pct}%"></em></i></div>
-    ${chk.length?`<ul class="pr-chk">${chk.map(([c,t])=>`<li class="${c}"><span aria-hidden="true">${ICK[c]}</span>${esc(t)}</li>`).join("")}</ul>`:""}
-  </div>`;
-}
+/* 2.0.0 — il vecchio "Resoconto del piano" (planReviewHtml) è stato tolto: ora in cima c'è "Questo mese" e poi "Dove arrivi". */
 function planEtaLabel(k){ return k==null?"":k===0?"già raggiunto":planMonthLabel(planMonthKeyAt(k)).toLowerCase(); }
-let planEditId=null, planEditPot=null, planEditLoan=null, planShowAll=false, planStepForm=false; /* v1.86.0 — indici del contenitore / prestito in modifica (-1 = nuovo) */
+let planEditId=null, planEditPot=null, planEditLoan=null, planShowAll=false, planStepForm=false; const planFolds=new Set(); /* 2.0.0 — pannelli del piano aperti (mesi, regole, modifica) */ /* v1.86.0 — indici del contenitore / prestito in modifica (-1 = nuovo) */
 function renderDebtPlan(){
   const box=document.getElementById("debtPlan"); if(!box) return;
   const P=planData(), sh=v=>balancesHidden?"••••":fmt(v), esc=escapeHtml;
@@ -2184,10 +2134,13 @@ function renderDebtPlan(){
   const nextLoan=loans.find(l=>l.order&&!planLoanClosed(P,l));
   const pots=(P.pots||[]).map(p=>{
     const a=state.accounts.find(x=>x.id===p.accountId);
-    const bal=a?round2(accountBalance(a.id)):0;
+    const shared=planPotShared(p);
+    let bal=a?round2(accountBalance(a.id)):0;
+    /* 1.99.0 — conto condiviso: ai prestiti va quello che resta tolti gli altri contenitori */
+    if(a&&shared&&p.role==="debts") bal=round2(Math.max(0,bal-(P.pots||[]).filter(q=>q!==p&&q.accountId===p.accountId&&q.role!=="debts").reduce((s,q)=>s+planPotReserve(q),0)));
     let target=Number(p.target)||0, tl=p.targetLabel||"";
     if(p.role==="debts"){ target=nextLoan?planResidual(nextLoan,live[nextLoan.recurringId]).v:0; tl=nextLoan?`per chiudere ${nextLoan.name}`:"prestiti cari chiusi"; }
-    const mixed=!!a&&p.role!=="debts"&&planSpendAccount(a.id), shown=mixed?planPotReserve(p):bal; /* v1.92.0 */
+    const mixed=!!a&&p.role!=="debts"&&(planSpendAccount(a.id)||shared), shown=mixed?planPotReserve(p):bal; /* v1.92.0 */
     const pct=target>0?Math.max(0,Math.min(1,shown/target)):(p.role==="debts"&&!nextLoan?1:0);
     const eta=p.role==="debts"?null:planPotEta(p,bal,target,false);
     return {p,a,bal,target,tl,pct,eta,shown,mixed};
@@ -2197,7 +2150,7 @@ function renderDebtPlan(){
   const progNow=progList(), hasProg=progNow.length>0&&debtPot;
   const potHtml=(x,ix)=>{ const pc=Math.round(x.pct*100); return `<div class="dp-pot" data-plan-pot="${ix}" role="button" tabindex="0">
       ${ringHtml({segs:[{v:pc,c:pc>=100?"var(--emerald)":"var(--amber)"}],total:100,size:52,stroke:6,center:`<b>${pc}%</b>`,cls:"dp-pot-ring",label:`${pc}% dell'obiettivo`})}
-      <div class="dp-pot-txt"><b>${esc(x.p.name||"")}</b><small>${esc(x.a?x.a.name:"conto non trovato")}${x.tl?` · ${esc(x.tl)}`:""}</small>${(()=>{ if(!x.a||!planSpendAccount(x.a.id)) return ""; const r=planPotReserveTarget(x.p), sp=Math.max(0,x.bal-Math.min(x.bal,r)); return `<small class="dp-res${x.bal<r-0.004?" low":""}">🔒 riservati ${sh(r)} · per le spese ${sh(sp)}</small>`; })()}${(()=>{
+      <div class="dp-pot-txt"><b>${esc(x.p.name||"")}</b><small>${esc(x.a?x.a.name:"conto non trovato")}${x.tl?` · ${esc(x.tl)}`:""}</small>${(()=>{ if(!x.a||!planSpendAccount(x.a.id)||(planPotShared(x.p)&&x.p.role!=="debts")) return ""; const r=planPotReserveTarget(x.p), sp=Math.max(0,x.bal-Math.min(x.bal,r)); return `<small class="dp-res${x.bal<r-0.004?" low":""}">🔒 riservati ${sh(r)} · per le spese ${sh(sp)}</small>`; })()}${(()=>{
         const m=Number(x.p.monthly)||0;
         if(!m) return `<small class="dp-pot-m none">al mese: —</small>`;
         if(x.p.role==="debts"){ const pg=progNow.filter(p=>p.amount>0), m2=Math.max(0,m-pg.reduce((a,p)=>a+p.amount,0));
@@ -2223,28 +2176,16 @@ function renderDebtPlan(){
   const ADJ=planStepAdj(P);
   /* v1.90.0 — TAPPE PIÙ CORTE: icona del contenitore al posto della scritta, dettaglio solo nel mese in corso (gli altri
      nel modulo ✎), e di base solo i prossimi 3 mesi (più i mesi passati con tappe non fatte); "Tutte le tappe" apre il resto. */
-  const POTIC={debts:"🏦",emergency:"🛟",goals:"🎯"}, allKeys=Object.keys(byMonth).sort(), limK=planMonthKeyAt(2);
-  const showK=allKeys.filter(k=>planShowAll||(k<=limK&&!(k<curKey&&byMonth[k].every(st=>st.done))));
-  const hidK=allKeys.length-showK.length;
-  const stepsHtml=showK.map(k=>`<div class="dp-month${k===curKey?" now":k<curKey?" past":""}">
-      <div class="dp-month-h">${esc(planMonthLabel(k))}${k===curKey?` <span class="dp-tag next">questo mese</span>`:""}</div>
-      ${byMonth[k].map(st=>`<button type="button" class="dp-step${st.done?" done":""}${!st.done&&k<curKey?" late":""}" data-plan-step="${esc(st.id)}" aria-pressed="${!!st.done}">
-        <span class="dp-check" aria-hidden="true">${st.done?"✓":""}</span>
-        <span class="dp-step-txt"><b>${planStepPot(P,st)?`<i class="dp-pic" aria-hidden="true">${POTIC[planStepPot(P,st)]}</i>`:st.loanId?`<i class="dp-pic" aria-hidden="true">✂️</i>`:""}${esc(st.title||"")}${st.day?` <em class="dp-day">${Number(st.day.slice(8,10))}/${Number(st.day.slice(5,7))}</em>`:""}</b>${ADJ[st.id]?`<small class="dp-adj">era ${sh(st.amount)} · −${sh(ADJ[st.id].cut)} ${esc(ADJ[st.id].names.join(", "))}</small>`:""}</span>
-        ${Number(st.amount)>0?`<span class="dp-step-amt">${sh(ADJ[st.id]?ADJ[st.id].amt:st.amount)}</span>`:""}
-        <span class="dp-edit" role="button" tabindex="0" data-plan-edit="${esc(st.id)}" aria-label="Modifica la tappa">${uiIcon("edit",16)}</span>
-      </button>`).join("")}
-    </div>`).join("")+(hidK||planShowAll?`<button type="button" class="fx-add dp-all" data-plan-all data-no-icon>${planShowAll?"Mostra solo i prossimi mesi ▴":`Tutte le tappe · altri ${hidK} ${hidK===1?"mese":"mesi"} ▾`}</button>`:"");
-  box.innerHTML=`${planReviewHtml(P,{loans,live,pots,etaPg,curKey})}
-    <div class="pl-card dp-card"><div class="dp-h">Contenitori <small>tocca per modificare</small></div>${pots.map(potHtml).join("")||`<p class="dp-muted">Nessun contenitore.</p>`}${(()=>{
+  const POTIC={debts:"🏦",emergency:"🛟",goals:"🎯"}, allKeys=Object.keys(byMonth).sort();
+  const potsCard=`<div class="pl-card dp-card"><div class="dp-h">Contenitori <small>tocca per modificare</small></div>${pots.map(potHtml).join("")||`<p class="dp-muted">Nessun contenitore.</p>`}${(()=>{
       if(planEditPot==null) return `<button type="button" class="fx-add" data-plan-potnew data-no-icon>${uiIcon("plus")} Contenitore</button>`;
       const p=planEditPot>=0?(P.pots||[])[planEditPot]:null, ROLES=[["emergency","Fondo emergenza"],["debts","Accantonamento debiti"],["goals","Obiettivo"]];
       return `<div class="dp-form dp-form2"><input type="text" id="ppName" placeholder="Nome" maxlength="80" value="${esc(p?p.name:"")}" aria-label="Nome">
         <select id="ppAcc" aria-label="Conto">${state.accounts.map(a=>`<option value="${esc(a.id)}"${p&&p.accountId===a.id?" selected":""}>${esc(a.name)}</option>`).join("")}</select>
         <select id="ppRole" aria-label="Tipo">${ROLES.map(r=>`<option value="${r[0]}"${p&&p.role===r[0]?" selected":""}>${r[1]}</option>`).join("")}</select>
         <input type="text" id="ppMonthly" inputmode="decimal" placeholder="Al mese €" value="${p&&p.monthly?String(p.monthly).replace(".",","):""}" aria-label="Quanto ci metti al mese"><input type="text" id="ppTarget" inputmode="decimal" placeholder="Obiettivo €" value="${p&&p.target?String(p.target).replace(".",","):""}" aria-label="Obiettivo"><input type="text" id="ppLabel" placeholder="Entro (es. giugno 2027)" maxlength="120" value="${esc(p?p.targetLabel||"":"")}" aria-label="Entro quando"><input type="text" id="ppReserve" inputmode="decimal" placeholder="Riservato € (conto con spese)" value="${p&&p.reserve?String(p.reserve).replace(".",","):""}" aria-label="Quota riservata">
-        <button type="button" class="pill-btn" data-plan-potsave>Salva</button>${p?`<button type="button" class="pill-btn dp-del" data-plan-potdel>Elimina</button>`:""}<button type="button" class="pill-btn" data-plan-potcancel>Annulla</button></div>`; })()}</div>
-    <div class="pl-card dp-card"><div class="dp-h">Prestiti · ordine di estinzione <small>tocca per modificare</small></div>${loans.map(loanHtml).join("")}${(()=>{
+        <button type="button" class="pill-btn" data-plan-potsave>Salva</button>${p?`<button type="button" class="pill-btn dp-del" data-plan-potdel>Elimina</button>`:""}<button type="button" class="pill-btn" data-plan-potcancel>Annulla</button></div>`; })()}</div>`;
+  const loansCard=`<div class="pl-card dp-card"><div class="dp-h">Prestiti · ordine di estinzione <small>tocca per modificare</small></div>${loans.map(loanHtml).join("")}${(()=>{
       if(planEditLoan==null) return `<button type="button" class="fx-add" data-plan-loannew data-no-icon>${uiIcon("plus")} Prestito</button>`;
       const l=planEditLoan>=0?(P.loans||[])[planEditLoan]:null, R=rpdLoans("recurring"), used=new Set((P.loans||[]).filter(x=>x!==l).map(x=>x.recurringId));
       const opts=R.filter(x=>!used.has(x.r.id)); if(l&&!opts.some(x=>x.r.id===l.recurringId)) opts.unshift({r:{id:l.recurringId,name:l.name},done:0,N:0});
@@ -2254,20 +2195,81 @@ function renderDebtPlan(){
         <input type="text" id="plTaeg" inputmode="decimal" placeholder="TAEG %" value="${esc(l?String(l.taeg||""):"")}" aria-label="TAEG"><input type="text" id="plRes" inputmode="decimal" placeholder="Residuo € (dalla banca)" value="${l&&l.residual?String(l.residual).replace(".",","):""}" aria-label="Residuo">
         <input type="month" id="plClose" value="${esc(l?l.closeMonth||"":"")}" aria-label="Mese di chiusura"><input type="text" id="plOrd" inputmode="numeric" placeholder="Ordine (vuoto = rata normale)" value="${l&&l.order?l.order:""}" aria-label="Ordine di estinzione">
         <button type="button" class="pill-btn" data-plan-loansave>Salva</button>${l?`<button type="button" class="pill-btn dp-del" data-plan-loandel>Elimina</button>`:""}<button type="button" class="pill-btn" data-plan-loancancel>Annulla</button></div>`; })()}
-      </div>
-    <div class="pl-card dp-card"><div class="dp-h">Tappe <small>tocca per spuntare</small></div><p class="dp-legend">🏦 debiti · 🛟 emergenza · 🎯 obiettivi · ✂️ estinzione</p>${stepsHtml}${(()=>{
+      </div>`;
+  const stepForm=(()=>{
       const ed=planEditId?(P.steps||[]).find(x=>x.id===planEditId):null;
       if(!ed&&!planStepForm) return `<button type="button" class="fx-add" data-plan-stepnew data-no-icon>${uiIcon("plus")} Tappa</button>`;
       return `<div class="dp-form"><input type="month" id="plStM" value="${esc(ed?ed.month:curKey)}" aria-label="Mese"><input type="text" id="plStT" placeholder="${ed?"Tappa":"Nuova tappa"}" value="${esc(ed?ed.title:"")}" maxlength="120" aria-label="Tappa"><input type="date" id="plStDay" value="${esc(ed?ed.day||"":"")}" aria-label="Giorno (facoltativo): la notifica arriva il giorno prima" title="Giorno (facoltativo)"><input type="text" id="plStD" placeholder="Dettaglio (facoltativo)" value="${esc(ed?ed.detail||"":"")}" maxlength="400" aria-label="Dettaglio"><input type="text" id="plStA" inputmode="decimal" placeholder="€" value="${ed&&ed.amount?String(ed.amount).replace(".",","):""}" aria-label="Importo">
         <select id="plStP" aria-label="Contenitore della tappa">${[["","Contenitore: nessuno"],["debts","Accantonamento debiti"],["emergency","Fondo emergenza"],["goals","Obiettivi"]].map(o=>`<option value="${o[0]}"${(ed?(ed.pot||planStepPot(P,ed)):"")===o[0]?" selected":""}>${o[1]}</option>`).join("")}</select>
-        <button type="button" class="pill-btn" data-plan-save>${ed?"Salva":"Aggiungi"}</button>${ed?`<button type="button" class="pill-btn dp-del" data-plan-del>Elimina</button>`:""}<button type="button" class="pill-btn" data-plan-cancel>Annulla</button></div>`; })()}</div>
-    ${(()=>{ if(!nextLoan) return ""; const lv=live[nextLoan.recurringId]; if(!lv) return "";
+        <button type="button" class="pill-btn" data-plan-save>${ed?"Salva":"Aggiungi"}</button>${ed?`<button type="button" class="pill-btn dp-del" data-plan-del>Elimina</button>`:""}<button type="button" class="pill-btn" data-plan-cancel>Annulla</button></div>`; })();
+  const simCard=(()=>{ if(!nextLoan) return ""; const lv=live[nextLoan.recurringId]; if(!lv) return "";
       const pot=pots.find(x=>x.p.role==="debts"); const extra=Number(settingGet("simExtra","bilancio_sim_extra",Number))||100; /* v1.93.0 — nei dati */
       return `<div class="pl-card dp-card dp-sim" data-sim-loan="${esc(nextLoan.recurringId)}"><div class="dp-h">Simulatore <small>${esc(nextLoan.name||"")}</small></div>
         <label class="dp-sim-row"><span>Metto da parte in più ogni mese</span><span class="dp-sim-in"><input type="text" id="plSimExtra" inputmode="decimal" value="${extra}" aria-label="Euro in più al mese"> €</span></label>
         <p class="dp-sim-out" id="plSimOut">${planSimText(nextLoan,lv,pot?pot.bal:0,extra)}</p>
-        <p class="dp-muted">Oggi ${sh(pot?pot.bal:0)} · rata ${sh(lv.each)} · ${lv.left} rate</p></div>`; })()}
-    ${(P.rules||[]).length?`<div class="pl-card dp-card"><div class="dp-h">Regole</div><ul class="dp-rules">${P.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></div>`:""}`;
+        <p class="dp-muted">Oggi ${sh(pot?pot.bal:0)} · rata ${sh(lv.each)} · ${lv.left} rate</p></div>`; })();
+  /* 2.0.0 — PIANO RIFATTO, in quest'ordine: "Questo mese" (cosa fare adesso, da spuntare), "Dove arrivi" (prestiti in
+     ordine di chiusura, fondo emergenza, viaggi, soldi su TR), "Il percorso" mese per mese (tocca un mese per aprirlo).
+     Chiusi in fondo: regole e "Modifica il piano" (contenitori, prestiti, simulatore). Niente testi lunghi: il dettaglio
+     di una tappa resta nel modulo ✎. I pannelli aperti restano aperti quando la pagina si ridisegna (planFolds). */
+  const e0=v=>balancesHidden?"••••":String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g,".")+" €";
+  const fold=k=>planFolds.has(k)||(k==="edit"&&(planEditPot!=null||planEditLoan!=null))?" open":"";
+  const stepBtn=(st,k)=>{ const pot=planStepPot(P,st), ic=st.loanId?"✂️":POTIC[pot]||"";
+    return `<button type="button" class="dp-step${st.done?" done":""}${!st.done&&k<curKey?" late":""}" data-plan-step="${esc(st.id)}" aria-pressed="${!!st.done}">
+      <span class="dp-check" aria-hidden="true">${st.done?"✓":""}</span>
+      <span class="dp-step-txt"><b>${ic?`<i class="dp-pic" aria-hidden="true">${ic}</i>`:""}${esc(st.title||"")}</b>${st.day||(!st.done&&k<curKey)?`<small>${st.day?`entro il ${Number(st.day.slice(8,10))}/${Number(st.day.slice(5,7))}`:""}${!st.done&&k<curKey?`${st.day?" · ":""}<span class="dp-late">in ritardo · ${esc(planMonthLabel(k).toLowerCase())}</span>`:""}</small>`:""}${ADJ[st.id]?`<small class="dp-adj">era ${sh(st.amount)} · −${sh(ADJ[st.id].cut)} ${esc(ADJ[st.id].names.join(", "))}</small>`:""}</span>
+      ${Number(st.amount)>0?`<span class="dp-step-amt">${sh(ADJ[st.id]?ADJ[st.id].amt:st.amount)}</span>`:""}
+      <span class="dp-edit" role="button" tabindex="0" data-plan-edit="${esc(st.id)}" aria-label="Modifica la tappa">${uiIcon("edit",16)}</span>
+    </button>`; };
+  /* — Questo mese — */
+  const lateSt=allKeys.filter(k=>k<curKey).flatMap(k=>byMonth[k].filter(st=>!st.done).map(st=>[st,k]));
+  const nowSt=(byMonth[curKey]||[]).map(st=>[st,curKey]), heroSt=[...lateSt,...nowSt];
+  const heroLeft=heroSt.filter(([st])=>!st.done), heroDone=heroSt.length-heroLeft.length;
+  const heroHtml=`<div class="pl-card dp-card np-hero">
+    <div class="np-hero-h"><div><small>Questo mese</small><b>${esc(planMonthLabel(curKey))}</b></div>
+      <span class="np-badge${heroSt.length&&!heroLeft.length?" ok":""}">${heroSt.length?(heroLeft.length?`${heroDone}/${heroSt.length} fatte`:"tutto fatto ✓"):"niente da fare"}</span></div>
+    ${heroLeft.length?`<p class="np-hero-sum">Ancora da fare: <b>${e0(heroLeft.reduce((a,[st])=>a+(Number(ADJ[st.id]?ADJ[st.id].amt:st.amount)||0),0))}</b></p>`:""}
+    <div class="np-list">${heroSt.map(([st,k])=>stepBtn(st,k)).join("")||`<p class="dp-muted">Nessuna tappa questo mese.</p>`}</div>
+  </div>`;
+  /* — Dove arrivi — */
+  const ordered=loans.filter(l=>l.order), openL=loans.filter(l=>!planLoanClosed(P,l));
+  const closeStep=l=>(P.steps||[]).find(st=>st.loanId===l.recurringId);
+  const loanAmt=l=>{ const cs=closeStep(l); return cs&&Number(cs.amount)>0?Number(cs.amount):planResidual(l,live[l.recurringId]).v; };
+  const loanK=l=>{ const cs=closeStep(l); return (cs&&cs.month)||l.closeMonth||""; };
+  const leftDebt=ordered.filter(l=>!planLoanClosed(P,l)).reduce((a,l)=>a+loanAmt(l),0);
+  const lastK=ordered.filter(l=>!planLoanClosed(P,l)).map(loanK).filter(Boolean).sort().pop()||"";
+  const rateNow=openL.reduce((a,l)=>a+(live[l.recurringId]?live[l.recurringId].each:0),0), rateAfter=openL.filter(l=>!l.order).reduce((a,l)=>a+(live[l.recurringId]?live[l.recurringId].each:0),0);
+  const afterK=lastK?(()=>{ const [y,m]=lastK.split("-").map(Number); return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,"0")}`; })():"";
+  const trackHtml=ordered.length?`<div class="np-track">${ordered.map(l=>{ const c=planLoanClosed(P,l), nx=!!nextLoan&&nextLoan.recurringId===l.recurringId;
+      return `<div class="np-node${c?" done":nx?" next":""}"><i aria-hidden="true">${c?"✓":""}</i><b>${esc(l.name||"")}</b><small>${c?"chiuso":`${esc(planShortMonth(loanK(l)))} · ${e0(loanAmt(l))}`}</small></div>`; }).join("")}</div>`:"";
+  const goalPots=pots.filter(x=>x.p.role!=="debts"), dPot=pots.find(x=>x.p.role==="debts");
+  const potEta=x=>{ if(!(x.target>0)) return ""; let b=x.shown; if(b>=x.target-0.5) return "completo";
+    for(const k of allKeys){ if(k<curKey) continue; (byMonth[k]||[]).forEach(st=>{ if(!st.done&&!st.loanId&&planStepPot(P,st)===x.p.role) b+=Number(st.amount)||0; }); if(b>=x.target-0.5) return `completo a ${planMonthLabel(k).toLowerCase()}`; }
+    return ""; };
+  const barHtml=x=>{ const pc=x.target>0?Math.round(Math.max(0,Math.min(1,x.shown/x.target))*100):0, eta=x.p.role==="emergency"?potEta(x):"";
+    return `<div class="np-bar"><div class="np-bar-h"><b>${x.p.role==="emergency"?"🛟":"🎯"} ${esc(x.p.name||"")}</b><span><b>${sh(x.shown)}</b> di ${e0(x.target)}</span></div>
+      <i class="np-meter"><em style="width:${pc}%"></em></i><small>${esc(x.a?x.a.name:"")}${eta?` · ${esc(eta)}`:x.tl?` · ${esc(x.tl)}`:""}</small></div>`; };
+  const whereHtml=`<div class="pl-card dp-card np-where"><div class="dp-h">Dove arrivi</div>
+    ${ordered.length?`<div class="np-sub"><b>✂️ Prestiti</b><span>${leftDebt>0.5?`${e0(leftDebt)}${lastK?` · finito a ${esc(planMonthLabel(lastK).toLowerCase())}`:""}`:"tutti chiusi ✓"}</span></div>${trackHtml}
+    ${rateNow>0?`<p class="np-note">Rate oggi <b>${e0(rateNow)}</b> al mese${afterK&&rateAfter<rateNow-0.5?` · da ${esc(planMonthLabel(afterK).toLowerCase())} <b>${e0(rateAfter)}</b>`:""}</p>`:""}`:""}
+    ${goalPots.map(barHtml).join("")}
+    ${dPot?`<div class="np-sub np-tr"><b>🏦 ${esc(dPot.p.name||"Soldi per i prestiti")}</b><span><b>${sh(dPot.bal)}</b> su ${esc(dPot.a?dPot.a.name:"")}</span></div>`:""}
+  </div>`;
+  /* — Il percorso — */
+  const futK=allKeys.filter(k=>k>curKey), pastK=allKeys.filter(k=>k<curKey);
+  const monthRow=k=>{ const L=byMonth[k], all=L.every(st=>st.done), cut=t=>String(t||"").replace(/\s*\(.*?\)\s*/g," ").trim();
+    return `<details class="np-month${all?" done":""}" data-fold="m${esc(k)}"${fold("m"+k)}><summary><span class="np-dot" aria-hidden="true">${all?"✓":""}</span>
+      <span class="np-m-txt"><b>${esc(planMonthLabel(k))}</b><small>${L.map(st=>`${st.loanId?"✂️ ":""}${esc(cut(st.title))}`).join(" · ")}</small></span><span class="np-chev" aria-hidden="true">›</span></summary>
+      <div class="np-m-body">${L.map(st=>stepBtn(st,k)).join("")}</div></details>`; };
+  const pathHtml=`<div class="pl-card dp-card np-path"><div class="dp-h">Il percorso <small>tocca un mese</small></div>
+    ${pastK.length?`<details class="np-month np-past done" data-fold="past"${fold("past")}><summary><span class="np-dot" aria-hidden="true">✓</span><span class="np-m-txt"><b>Mesi passati</b><small>${pastK.length} ${pastK.length===1?"mese":"mesi"}</small></span><span class="np-chev" aria-hidden="true">›</span></summary><div class="np-m-body">${pastK.map(k=>`<div class="dp-month-h">${esc(planMonthLabel(k))}</div>${byMonth[k].map(st=>stepBtn(st,k)).join("")}`).join("")}</div></details>`:""}
+    ${futK.map(monthRow).join("")||`<p class="dp-muted">Nessuna tappa nei prossimi mesi.</p>`}
+    ${planEditId||planStepForm?"":stepForm}
+  </div>`;
+  const formCard=planEditId||planStepForm?`<div class="pl-card dp-card np-form"><div class="dp-h">${planEditId?"Modifica tappa":"Nuova tappa"}</div>${stepForm}</div>`:"";
+  const rulesHtml=(P.rules||[]).length?`<details class="pl-card dp-card np-fold" data-fold="rules"${fold("rules")}><summary><b>📌 Regole</b><small>${P.rules.length}</small><span class="np-chev" aria-hidden="true">›</span></summary><ul class="dp-rules">${P.rules.map(r=>`<li>${esc(r)}</li>`).join("")}</ul></details>`:"";
+  const editHtml=`<details class="np-edit" data-fold="edit"${fold("edit")}><summary class="pl-card dp-card np-fold-s"><b>⚙️ Modifica il piano</b><small>contenitori, prestiti, simulatore</small><span class="np-chev" aria-hidden="true">›</span></summary>${potsCard}${loansCard}${simCard}</details>`;
+  box.innerHTML=`${heroHtml}${formCard}${whereHtml}${pathHtml}${rulesHtml}${editHtml}`;
 }
 function planSimText(l,lv,pot,extra){
   const sh=v=>balancesHidden?"••••":fmt(v), r=planSim(l,lv,pot,Math.max(0,extra)); if(!r) return "";
@@ -2288,11 +2290,12 @@ document.getElementById("debtPlan")?.addEventListener("input",e=>{
   const pot=(P.pots||[]).find(p=>p.role==="debts"), a=pot&&state.accounts.find(x=>x.id===pot.accountId);
   document.getElementById("plSimOut").innerHTML=planSimText(l,lv,a?round2(accountBalance(a.id)):0,extra);
 });
+document.getElementById("debtPlan")?.addEventListener("toggle",e=>{ const d=e.target; if(d&&d.dataset&&d.dataset.fold){ if(d.open) planFolds.add(d.dataset.fold); else planFolds.delete(d.dataset.fold); } },true);
 document.getElementById("debtPlan")?.addEventListener("click",e=>{
-  if(e.target.closest("[data-plan-stepnew]")){ planStepForm=true; renderDebtPlan(); setTimeout(()=>document.getElementById("plStT")?.focus(),50); return; }
+  if(e.target.closest("[data-plan-stepnew]")){ planStepForm=true; renderDebtPlan(); document.querySelector("#debtPlan .np-form")?.scrollIntoView?.({block:"center"}); setTimeout(()=>document.getElementById("plStT")?.focus(),50); return; }
   if(e.target.closest("[data-plan-all]")){ planShowAll=!planShowAll; renderDebtPlan(); return; }
   if(e.target.closest("[data-plan-new]")){ state.plan={intro:"",pots:[],loans:[],steps:[],rules:[]}; persist(); renderDebtPlan(); return; }
-  const ed=e.target.closest("[data-plan-edit]"); if(ed){ e.stopPropagation(); planEditId=ed.dataset.planEdit; renderDebtPlan(); document.getElementById("plStT")?.focus(); return; }
+  const ed=e.target.closest("[data-plan-edit]"); if(ed){ e.stopPropagation(); planEditId=ed.dataset.planEdit; renderDebtPlan(); document.querySelector("#debtPlan .np-form")?.scrollIntoView?.({block:"center"}); return; }
   if(e.target.closest("[data-plan-cancel]")){ planEditId=null; planStepForm=false; renderDebtPlan(); return; }
   if(e.target.closest("[data-plan-del]")){ const P0=planData(); if(P0&&planEditId){ P0.steps=(P0.steps||[]).filter(x=>x.id!==planEditId); planEditId=null; persist(); renderAll(); showToast("Tappa eliminata"); } return; }
   if(e.target.closest("[data-plan-save]")){ const P0=planData(); if(!P0) return;
