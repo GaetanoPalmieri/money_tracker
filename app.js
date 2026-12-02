@@ -2226,7 +2226,7 @@ function renderDebtPlan(){
   const nowSt=(byMonth[curKey]||[]).map(st=>[st,curKey]), heroSt=[...lateSt,...nowSt];
   const heroLeft=heroSt.filter(([st])=>!st.done), heroDone=heroSt.length-heroLeft.length;
   const heroHtml=`<div class="pl-card dp-card np-hero">
-    <div class="np-hero-h"><div><small>Questo mese</small><b>${esc(planMonthLabel(curKey))}</b></div>
+    <div class="np-hero-h"><span class="pl-lbl">Questo mese<small>${esc(planMonthLabel(curKey))}</small></span>
       <span class="np-badge${heroSt.length&&!heroLeft.length?" ok":""}">${heroSt.length?(heroLeft.length?`${heroDone}/${heroSt.length} fatte`:"tutto fatto ✓"):"niente da fare"}</span></div>
     ${heroLeft.length?`<p class="np-hero-sum">Ancora da fare: <b>${e0(heroLeft.reduce((a,[st])=>a+(Number(ADJ[st.id]?ADJ[st.id].amt:st.amount)||0),0))}</b></p>`:""}
     <div class="np-list">${heroSt.map(([st,k])=>stepBtn(st,k)).join("")||`<p class="dp-muted">Nessuna tappa questo mese.</p>`}</div>
@@ -4283,7 +4283,7 @@ function salaryInsightsHtml(S){
     for(let k=1;k<=12;k++){ const d=new Date(now.getFullYear(),now.getMonth()+k,1), key=estMonthKey(d.getFullYear(),d.getMonth()), R=planRatesInMonth(key), Sv=planSaveInMonth(key);
       const ch=[]; if(prevR!=null&&Math.abs(R-prevR)>=1) ch.push(`rate ${sh(R)} <i>(${R<prevR?"−":"+"}${sh(Math.abs(R-prevR))})</i>`);
       if(Sv!=null&&(prevS==null||Math.abs(Sv-prevS)>=1)) ch.push(`piano ${sh(Sv)}`);
-      if(ch.length) rows.push(`<li><em>${escapeHtml(planShortMonth(key))}</em>${ch.join(" · ")}</li>`); prevR=R; if(Sv!=null) prevS=Sv; }
+      if(ch.length) rows.push(`<li><em>${escapeHtml(planShortMonth(key))}</em><span>${ch.join(" · ")}</span></li>`); prevR=R; if(Sv!=null) prevS=Sv; }
     if(rows.length) out.push(`<div class="si-box"><b>Prossimi cambi dal piano</b><ul>${rows.slice(0,8).join("")}</ul></div>`); }
   return out.length?`<div class="si-wrap">${out.join("")}</div>`:"";
 }
