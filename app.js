@@ -3227,25 +3227,128 @@ function renderYearOverYear(){
     <div class="yoy-head"><div><small>${MESI_BREVI[viewMonth]} ${viewYear}</small><b>${amt(A.tot)}</b></div><div><small>${MESI_BREVI[viewMonth]} ${viewYear-1}</small><b>${amt(B.tot)}</b></div><div class="yoy-delta ${diff>0?"up":"down"}"><small>Differenza</small><b>${diff>0?"▲":"▼"} ${Math.abs(pct)}%</b></div></div>
     <div class="yoy-rows">${ids.map(x=>{ const c=cats[x.id]||{name:"Altro",emoji:"❔"}; return `<div class="yoy-row"><span>${escapeHtml(c.emoji||"")} ${escapeHtml(c.name)}</span><span class="yoy-vals">${amt(x.b)} → ${amt(x.a)}</span><b class="${x.d>0?"up":"down"}">${x.d>0?"+":"−"}${balancesHidden?"••":fmt(Math.abs(x.d))}</b></div>`; }).join("")}</div>`;
 }
+/* 2.2.0 — STATISTICHE RIFATTE. Entrate e uscite con la stessa regola di sempre: niente rettifiche, giroconti
+   e prestiti vecchi. Il mese scelto è quello di tutta l'app (viewYear/viewMonth). */
+function st2Real(L){ return L.filter(t=>!t.isBalanceAdjustment&&!t.loanOld&&(t.type==="income"||t.type==="expense")); }
+function st2Month(y,m,uptoDay=null){
+  let L=st2Real(monthTx(y,m));
+  if(uptoDay) L=L.filter(t=>Number(String(t.date).slice(8,10))<=uptoDay);
+  const s=sumTransactions(L);
+  return {y,m,income:round2(s.income),expense:round2(s.expense),net:round2(s.net),list:L};
+}
+function st2FirstKey(){
+  const ks=state.transactions.filter(t=>!t.isBalanceAdjustment&&(t.type==="income"||t.type==="expense")).map(t=>String(t.date).slice(0,7)).sort();
+  return ks[0]||todayISO().slice(0,7);
+}
+function st2Go(y,m){ viewYear=y; viewMonth=m; statsTrendRange="1m"; renderAll(); }
 function renderStats(){
-  statsTrendRange="1m"; /* v1.92.0 — il periodo è il mese in alto (niente più menu "1 mese / 3 mesi…") */
-  renderStatsBubbles();
-  const tx=statsTransactions(), income=tx.filter(t=>t.type==="income").reduce((s,t)=>s+t.amount,0), expense=tx.filter(t=>t.type==="expense").reduce((s,t)=>s+t.amount,0);
-  const days=Math.max(1,Math.ceil((new Date(viewYear,viewMonth+1,0)-new Date(viewYear,viewMonth,1))/86400000)+1);
-  const cats=categoriesById(), byCat={};tx.filter(t=>t.type==="expense").forEach(t=>{byCat[t.categoryId]=(byCat[t.categoryId]||0)+t.amount;});
-  const topEntries=Object.entries(byCat).sort((a,b)=>b[1]-a[1]).slice(0,5);
-  /* 1.95.0 — MG9: nel mese in corso si divide per i giorni passati; a parte la media senza le spese grandi una tantum
-     (da 300 € in su, non ricorrenti né pianificate: caparra, mobili…) */
-  const nw=new Date(), curM=viewYear===nw.getFullYear()&&viewMonth===nw.getMonth(), dUsed=curM?Math.max(1,nw.getDate()):days;
-  const oneOff=tx.filter(t=>t.type==="expense"&&t.amount>=300&&!t.recurringId&&!t.plannedId), oneSum=oneOff.reduce((s,t)=>s+t.amount,0);
-  document.getElementById("statsInsights").innerHTML=`<div class="stat-card stat-row"><p class="stat-card-label">Media spese/giorno${curM?` <small>(${dUsed} giorni)</small>`:""}${oneOff.length?`<small class="stat-sub">senza le ${oneOff.length} spese grandi una tantum: ${fmt((expense-oneSum)/dUsed)}</small>`:""}</p><p class="stat-card-value">${fmt(expense/dUsed)}</p></div><div class="stat-card stat-row"><p class="stat-card-label">Saldo periodo</p><p class="stat-card-value ${income-expense<0?"neg":"pos"}">${fmtSigned(income-expense)}</p></div>`; void topEntries; void cats; /* v1.65.0 — la Top 5 ripeteva "Spese per categoria": tolta */
-  renderYearOverYear();
-  renderPie();
-  renderTrendSection();
-  renderAccountBreakdown();
-  renderLoanStats();
-  try{ renderNetWorth(); }catch(e){ console.warn("patrimonio",e); } /* v1.94.0 — F8 */
-  try{ renderYearRecap(); }catch(e){ console.warn("anno",e); } /* v1.94.0 — F9 */
+  statsTrendRange="1m";
+  try{ renderSt2Month(); }catch(e){ console.error("statistiche: mese",e); }
+  try{ renderSt2Trend(); }catch(e){ console.error("statistiche: andamento",e); }
+  try{ renderSt2Worth(); }catch(e){ console.error("statistiche: patrimonio",e); }
+}
+function renderSt2Month(){
+  const box=document.getElementById("st2Month"); if(!box) return;
+  const H=balancesHidden, m=v=>H?"••••":fmt(v), sg=v=>H?"••••":fmtSigned(v), esc=escapeHtml;
+  const now=new Date(), today=todayISO(), y=viewYear, mo=viewMonth, key=`${y}-${pad2(mo+1)}`;
+  const cur=key===today.slice(0,7), days=new Date(y,mo+1,0).getDate(), day=cur?now.getDate():days;
+  const A=st2Month(y,mo), pd=new Date(y,mo-1,1), B=st2Month(pd.getFullYear(),pd.getMonth(),cur?day:null);
+  const prevName=MESI[pd.getMonth()].toLowerCase(), cmpWhen=cur?`a ${prevName}, nei primi ${day} giorni`:`a ${prevName}`;
+  const canPrev=key>st2FirstKey(), canNext=key<today.slice(0,7);
+  const delta=(a,b,good)=>{ const d=round2(a-b); if(Math.abs(d)<0.005||!b&&!a) return `<span class="st2-d">uguale</span>`;
+    const better=good==="up"?d>0:d<0; return `<span class="st2-d ${better?"pos":"neg"}">${d>0?"▲":"▼"} ${H?"••":fmt(Math.abs(d))}</span>`; };
+  const row=(k,label,val,prev,good,cls)=>`<button type="button" class="st2-row" data-st2open="${k}">
+      <span class="st2-lbl">${label}</span><strong class="st2-val ${cls}">${val}</strong>
+      <span class="st2-cmp"><small>${esc(cmpWhen)}: ${prev}</small>${k!=="net"?delta(k==="in"?A.income:A.expense,k==="in"?B.income:B.expense,good):delta(A.net,B.net,"up")}</span></button>`;
+  const max=Math.max(A.income,A.expense,1);
+  const sentence=!A.list.length?"Nessun movimento in questo mese."
+    :A.net>=0?`Sono entrati più soldi di quanti ne sono usciti: ti restano ${m(A.net)}.`
+    :`Sono usciti più soldi di quanti ne sono entrati: mancano ${m(-A.net)}.`;
+  box.innerHTML=`<div class="st2-head st2-monthnav">
+      <button type="button" class="st2-arrow" data-st2nav="-1" ${canPrev?"":"disabled"} aria-label="Mese prima">‹</button>
+      <div class="st2-title"><h2>${MESI[mo]} ${y}</h2><small>${cur?`mese in corso · ${day} giorni su ${days}`:"mese completo"}</small></div>
+      <button type="button" class="st2-arrow" data-st2nav="1" ${canNext?"":"disabled"} aria-label="Mese dopo">›</button></div>
+    <p class="st2-sentence ${A.net<-0.004?"neg":"pos"}">${esc(sentence)}</p>
+    <div class="st2-bars" aria-hidden="true">
+      <div><span>Entrate</span><i class="in" style="width:${(A.income/max*100).toFixed(1)}%"></i></div>
+      <div><span>Uscite</span><i class="out" style="width:${(A.expense/max*100).toFixed(1)}%"></i></div></div>
+    <div class="st2-rows">
+      ${row("in","Entrate",m(A.income),m(B.income),"up","pos")}
+      ${row("out","Uscite",m(A.expense),m(B.expense),"down","neg")}
+      ${row("net","Ti resta",sg(A.net),sg(B.net),"up",A.net<-0.004?"neg":"pos")}
+    </div>
+    <p class="st2-foot">Media spese al giorno: <b>${m(A.expense/Math.max(1,day))}</b>${cur?` (su ${day} giorni)`:""} · tocca una riga per vedere i movimenti</p>`;
+  box.querySelectorAll("[data-st2nav]").forEach(b=>b.addEventListener("click",()=>{ const d=new Date(y,mo+Number(b.dataset.st2nav),1); st2Go(d.getFullYear(),d.getMonth()); }));
+  box.querySelectorAll("[data-st2open]").forEach(b=>b.addEventListener("click",()=>{ const k=b.dataset.st2open;
+    const list=A.list.filter(t=>k==="net"||t.type===(k==="in"?"income":"expense")).sort((a,c)=>c.date.localeCompare(a.date));
+    openMovementsSheet(k==="in"?"Entrate":k==="out"?"Uscite":"Entrate e uscite",`${MESI[mo]} ${y}`,list); }));
+}
+function renderSt2Trend(){
+  const box=document.getElementById("st2Trend"); if(!box) return;
+  const H=balancesHidden, m=v=>H?"••••":fmt(v), esc=escapeHtml, today=todayISO(), first=st2FirstKey();
+  const [ty,tm]=today.split("-").map(Number), pts=[];
+  for(let k=11;k>=0;k--){ const d=new Date(ty,tm-1-k,1), key=`${d.getFullYear()}-${pad2(d.getMonth()+1)}`; if(key<first) continue; pts.push({key,...st2Month(d.getFullYear(),d.getMonth())}); }
+  if(!pts.length){ box.innerHTML=`<div class="st2-head"><h2>Andamento nei mesi</h2></div><p class="empty-hint">Ancora nessun movimento.</p>`; return; }
+  const sel=`${viewYear}-${pad2(viewMonth+1)}`;
+  const W=340,Hh=170,pl=6,pr=6,pt=18,pb=24, max=Math.max(1,...pts.map(p=>Math.max(p.income,p.expense)));
+  const n=pts.length, slot=(W-pl-pr)/n, bw=Math.min(14,slot*0.32), Y=v=>pt+(Hh-pt-pb)*(1-v/max);
+  let g=`<line x1="${pl}" x2="${W-pr}" y1="${Hh-pb}" y2="${Hh-pb}" class="st2-axis"/>`;
+  pts.forEach((p,i)=>{ const cx=pl+slot*i+slot/2, on=p.key===sel;
+    if(on) g+=`<rect x="${(cx-slot/2+1).toFixed(1)}" y="2" width="${(slot-2).toFixed(1)}" height="${Hh-4}" rx="8" class="st2-sel"/>`;
+    g+=`<rect x="${(cx-bw-1).toFixed(1)}" y="${Y(p.income).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,Hh-pb-Y(p.income)).toFixed(1)}" rx="3" class="st2-bin"/>`;
+    g+=`<rect x="${(cx+1).toFixed(1)}" y="${Y(p.expense).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,Hh-pb-Y(p.expense)).toFixed(1)}" rx="3" class="st2-bout"/>`;
+    g+=`<text x="${cx.toFixed(1)}" y="${Hh-7}" class="st2-tick${on?" on":""}">${MESI_BREVI[Number(p.key.slice(5,7))-1]}</text>`;
+    g+=`<rect x="${(cx-slot/2).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${Hh}" fill="transparent" data-st2m="${p.key}" style="cursor:pointer"/>`; });
+  const full=pts.filter(p=>p.key<today.slice(0,7)&&p.list.length), avg=k=>full.length?full.reduce((s,p)=>s+p[k],0)/full.length:0;
+  const best=full.slice().sort((a,b)=>b.net-a.net)[0], worst=full.slice().sort((a,b)=>a.net-b.net)[0];
+  box.innerHTML=`<div class="st2-head"><h2>Andamento nei mesi</h2><small>tocca un mese per vederlo sopra</small></div>
+    <div class="st2-legend"><span><i class="in"></i>Entrate</span><span><i class="out"></i>Uscite</span></div>
+    <svg viewBox="0 0 ${W} ${Hh}" class="st2-svg" role="img" aria-label="Entrate e uscite degli ultimi ${n} mesi">${g}</svg>
+    ${full.length?`<div class="st2-avg">
+      <div><small>Entrate al mese</small><b class="pos">${m(avg("income"))}</b></div>
+      <div><small>Uscite al mese</small><b class="neg">${m(avg("expense"))}</b></div>
+      <div><small>Ti resta al mese</small><b class="${avg("net")<-0.004?"neg":"pos"}">${H?"••••":fmtSigned(avg("net"))}</b></div></div>
+      <p class="st2-foot">Media dei ${full.length} mesi completi${best&&worst&&full.length>1?` · mese migliore ${esc(MESI[Number(best.key.slice(5,7))-1].toLowerCase())} (${H?"••":fmtSigned(best.net)}), peggiore ${esc(MESI[Number(worst.key.slice(5,7))-1].toLowerCase())} (${H?"••":fmtSigned(worst.net)})`:""}.</p>`:""}`;
+  box.querySelectorAll("[data-st2m]").forEach(r=>r.addEventListener("click",()=>{ const [yy,mm]=r.dataset.st2m.split("-").map(Number); st2Go(yy,mm-1); }));
+}
+function renderSt2Worth(){
+  const box=document.getElementById("st2Worth"); if(!box) return;
+  const H=balancesHidden, m=v=>H?"••••":fmt(v), esc=escapeHtml, today=todayISO();
+  const S=netWorthSeries(12), Z=S.length?S[S.length-1]:null;
+  if(!Z){ box.innerHTML=""; return; }
+  const loans=nwRateLoans(), live=Object.fromEntries(rpdLoans("recurring").map(x=>[x.r.id,x])), P=planData();
+  const plan=Object.fromEntries(((P&&P.loans)||[]).map(l=>[l.recurringId,l]));
+  /* oggi: anche un prestito già ricevuto ma con la prima rata più avanti (es. Fineco dal 5/12) conta per intero */
+  const rows=loans.map(L=>{ const started=today>=L.dates[0];
+      const left=live[L.r.id]?Math.max(0,live[L.r.id].left):Math.max(0,L.N-L.dates.filter(d=>d<=today).length);
+      const res=started?nwLoanResidualAt(L,today,live):(L.closedKey?0:round2(L.i>0?planPV(L.each,L.N,L.i):L.each*L.N));
+      return {name:L.r.name,res,left:started?left:L.N,N:L.N,each:L.each,close:plan[L.r.id]?.closeMonth||"",loan:!!plan[L.r.id],start:started?"":L.dates[0]}; })
+    .filter(x=>x.res>0.004).sort((a,b)=>b.res-a.res);
+  const flat=((P&&P.loans)||[]).filter(l=>!(state.recurring||[]).some(r=>r.id===l.recurringId&&rpdTotalRates(r))&&!planLoanClosed(P,l)&&Number(l.residual)>0)
+    .map(l=>({name:l.name,res:round2(Number(l.residual)||0),left:0,N:0,each:0,close:l.closeMonth||"",loan:true,start:""}));
+  const big=rows.filter(x=>x.loan).concat(flat), small=rows.filter(x=>!x.loan);
+  const debtNow=round2(rows.concat(flat).reduce((s,x)=>s+x.res,0)), effNow=round2(Z.liquid+Z.recv-Z.pay-debtNow);
+  const ml=k=>{ const [yy,mm]=String(k).split("-").map(Number); return yy&&mm?`${MESI_BREVI[mm-1].toLowerCase()} ${yy}`:""; };
+  const line=(sign,label,v,cls="")=>`<div class="st2-eq${cls?" "+cls:""}"><span class="st2-sign">${sign}</span><span>${label}</span><b>${m(v)}</b></div>`;
+  /* l'ultimo punto del grafico è "oggi": stessi numeri della somma sopra */
+  S[S.length-1]={...Z,debt:debtNow,eff:effNow};
+  const first=S[0], dE=round2(effNow-first.eff);
+  box.innerHTML=`<div class="st2-head"><h2>Patrimonio e prestiti</h2><small>oggi</small></div>
+    <div class="st2-eqs">
+      ${line("","Sui conti",Z.liquid)}
+      ${Z.recv>0.004?line("+","Ti devono",Z.recv):""}
+      ${Z.pay>0.004?line("−","Devi a persone",Z.pay):""}
+      ${debtNow>0.004?line("−","Prestiti e rate da finire",debtNow):""}
+      <div class="st2-eq total"><span class="st2-sign">=</span><span>Patrimonio</span><b class="${effNow<-0.004?"neg":"pos"}">${m(effNow)}</b></div>
+    </div>
+    ${S.length>=2?`<div class="st2-legend"><span><i style="background:var(--emerald)"></i>Sui conti</span><span><i style="background:var(--rust)"></i>Patrimonio</span></div>${netWorthSvg(S)}
+      <p class="st2-foot">Da ${esc(planMonthLabel(first.key).toLowerCase())} il patrimonio è cambiato di <b class="${dE<-0.004?"neg":"pos"}">${H?"••••":fmtSigned(dE)}</b>.</p>`:""}
+    ${big.length?`<h3 class="st2-sub">Prestiti in corso</h3><div class="st2-loans">${big.map(x=>{ const done=x.N?Math.round((x.N-x.left)/x.N*100):0;
+      return `<div class="st2-loan"><div class="st2-loan-top"><b>${esc(x.name)}</b><strong>${m(x.res)}</strong></div>
+        ${x.N?`<div class="st2-loan-bar"><i style="width:${done}%"></i></div>`:""}
+        <small>${x.N?`${x.start?`prima rata il ${x.start.split("-").reverse().join("/")} · `:""}${x.left} rate da ${m(x.each)} rimaste su ${x.N}`:"da restituire"}${x.close?` · nel piano si chiude a ${esc(ml(x.close))}`:""}</small></div>`; }).join("")}</div>`:`<p class="st2-foot">Nessun prestito in corso.</p>`}
+    ${small.length?`<h3 class="st2-sub">Acquisti a rate</h3><div class="st2-small">${small.map(x=>`<div><span>${esc(x.name)}<small>ancora ${x.left} ${x.left===1?"rata":"rate"} su ${x.N}</small></span><b>${m(x.res)}</b></div>`).join("")}
+      <div class="tot"><span>In tutto</span><b>${m(small.reduce((s,x)=>s+x.res,0))}</b></div></div>`:""}`;
 }
 
 function renderPie(){
@@ -3590,10 +3693,13 @@ function renderAccounts(){
   if(share){
     const pos=rows.filter(x=>x.v>0.004).sort((x,y)=>y.v-x.v);
     share.hidden=balancesHidden||pos.length<2||!(posSum>0);
-    /* v1.82.0 — anello per conto con la legenda (i primi 4, poi "altri") al posto della barra */
-    const pc=v=>{ const q=v/posSum*100; return q>0&&q<1?"<1%":Math.round(q)+"%"; }, rest=pos.slice(4);
-    share.innerHTML=share.hidden?"":`<div class="acc-donut">${ringHtml({segs:pos.map(x=>({v:x.v,c:safeColor(x.a.color)})),size:78,stroke:11,center:`<b>${pos.length}</b><small>conti</small>`,label:"Liquidità per conto"})}
-      <ul class="acc-leg">${pos.slice(0,4).map(x=>`<li><i style="background:${safeColor(x.a.color)}"></i><span>${escapeHtml(x.a.name)}</span><b>${pc(x.v)}</b></li>`).join("")}${rest.length?`<li class="more"><i></i><span>${rest.length===1?escapeHtml(rest[0].a.name):`altri ${rest.length}`}</span><b>${pc(rest.reduce((s,x)=>s+x.v,0))}</b></li>`:""}</ul></div>`;
+    /* 2.2.0 — una sola vista di come è divisa la liquidità: una barra con un pezzo per conto (largo quanto il saldo)
+       e sotto nome e percentuale di ogni conto (le cifre sono nell'elenco subito sotto). Prima c'erano l'anello qui e le bolle in fondo: tolte tutte e due. */
+    const pc=v=>{ const q=v/posSum*100; return q>0&&q<1?"<1%":Math.round(q)+"%"; };
+    share.innerHTML=share.hidden?"":`<p class="acc-stack-t">Come sono divisi</p>
+      <div class="acc-stack" role="img" aria-label="Liquidità per conto: ${escapeHtml(pos.map(x=>`${x.a.name} ${pc(x.v)}`).join(", "))}">${pos.map(x=>{ const w=x.v/posSum*100;
+        return `<i style="flex:${w.toFixed(3)} 1 0;background:${safeColor(x.a.color)}">${w>=16?`<em>${escapeHtml(x.a.name)}</em>`:""}</i>`; }).join("")}</div>
+      <ul class="acc-stack-leg">${pos.map(x=>`<li><i style="background:${safeColor(x.a.color)}"></i><span>${escapeHtml(x.a.name)}</span><b>${pc(x.v)}</b></li>`).join("")}</ul>`;
   }
   const initialOf=a=>escapeHtml((String(a.name||"?").trim().match(/[\p{L}\p{N}]/u)||["?"])[0].toUpperCase());
   const live=rows.filter(x=>Math.abs(x.v)>=0.005||Math.abs(x.d)>=0.005).sort((x,y)=>y.v-x.v);
@@ -9264,6 +9370,8 @@ document.addEventListener("click",e=>{
     if(it) openMovementsSheet(`${it.emoji?it.emoji+" ":""}${it.label}`,mo?mo.long:"",it.list); }
 });
 function renderAccountsBubbles(){
+  /* 2.2.0 — le bolle dei conti non ci sono più: la divisione per conto si vede una volta sola, in cima a Conti */
+  document.getElementById("accountsBubbles")?.remove(); document.getElementById("accountsBubblesFold")?.remove(); return;
   /* v1.67.0 — la bolla per conto sta in fondo, nella tendina "Dove sono i soldi" (chiusa di base): l'elenco dei conti viene prima */
   const slot=document.getElementById("accountsBubblesSlot"), fold=document.getElementById("accountsBubblesFold");
   const pane=document.getElementById("accountsPane"), hero=pane?.querySelector(".total-balance-card"); if(!slot&&!hero) return;

@@ -13519,3 +13519,87 @@ html:root body #views .np-form .dp-form > input,html:root body #views .np-form .
 html:root body #views .np-form .dp-form #plStT{order:-2;flex-basis:100%}
 html:root body #views .np-form .dp-form #plStD{order:-1;flex-basis:100%}
 html:root body #views .np-form .dp-form > button{order:9}
+/* v2.1.1 — Conti: il selettore Conti/Prestiti in alto ora è largo quanto i riquadri sotto (prima aveva 52px
+   a destra per l'occhio, che ora sta accanto al titolo) ed è più alto, con testo più grande. */
+html:root body #views #view-accounts #accountsModeToggle { margin: 0 0 14px !important; width: auto; padding: 4px; border-radius: 16px; }
+html:root body #views #view-accounts #accountsModeToggle .type-opt { min-height: 46px; padding: 8px 12px; font-size: 15px; border-radius: 12px; }
+html:root body #views #view-accounts #accountsModeToggle .type-opt .ui-ic { width: 17px; height: 17px; }
+/* ===================== 2.2.0 — Statistiche rifatte: mese, andamento, patrimonio e prestiti ===================== */
+#view-stats .st2{padding:14px 14px 12px}
+.st2-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px}
+.st2-head h2{margin:0;font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft)}
+.st2-head small{font-size:11.5px;color:var(--ink-soft);text-align:right}
+.st2-monthnav{align-items:center}
+.st2-title{flex:1;text-align:center;display:grid;gap:1px}
+html:root body #views .st2-title h2{font-size:19px;text-transform:none;letter-spacing:0;color:var(--ink)}
+.st2-title small{text-align:center}
+.st2-arrow{appearance:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--glass-edge,var(--line));background:color-mix(in srgb,var(--ink) 5%,transparent);color:var(--ink);font-size:22px;line-height:1;display:grid;place-items:center;cursor:pointer;padding:0 0 2px}
+.st2-arrow:disabled{opacity:.3;cursor:default}
+.st2-sentence{margin:2px 0 12px;padding:10px 12px;border-radius:12px;font-size:14px;font-weight:700;line-height:1.35;text-align:center}
+.st2-sentence.pos{color:var(--emerald);background:color-mix(in srgb,var(--emerald-soft,#3aa684) 13%,transparent)}
+.st2-sentence.neg{color:var(--rust);background:color-mix(in srgb,var(--rust) 11%,transparent)}
+.st2-bars{display:grid;gap:6px;margin:0 0 10px}
+.st2-bars div{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--ink-soft)}
+.st2-bars i{display:block;height:12px;border-radius:99px;min-width:3px}
+.st2-bars i.in,.st2-legend i.in{background:var(--emerald-soft,#3aa684)}
+.st2-bars i.out,.st2-legend i.out{background:var(--rust)}
+.st2-rows{display:grid;gap:6px}
+.st2-row{appearance:none;width:100%;display:grid;grid-template-columns:1fr auto;grid-template-areas:"l v" "c c";gap:2px 10px;align-items:baseline;padding:10px 12px;border-radius:14px;border:1px solid var(--glass-edge,var(--line));background:var(--glass-card,var(--card));color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.st2-row:active{transform:scale(.99)}
+.st2-lbl{grid-area:l;font-size:14px;font-weight:800}
+.st2-val{grid-area:v;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.st2-cmp{grid-area:c;display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--ink-soft)}
+.st2-cmp small{font-size:12px}
+.st2-d{font-weight:800;white-space:nowrap}
+html:root body #views .st2 .pos{color:var(--emerald)}
+html:root body #views .st2 .neg{color:var(--rust)}
+.st2-foot{margin:10px 2px 0;font-size:12px;line-height:1.4;color:var(--ink-soft)}
+.st2-foot b{color:var(--ink)}
+.st2-legend{display:flex;gap:14px;margin:0 2px 6px;font-size:12px;font-weight:700;color:var(--ink-soft)}
+.st2-legend span{display:flex;align-items:center;gap:6px}
+.st2-legend i{width:10px;height:10px;border-radius:3px}
+.st2-svg{display:block;width:100%;height:auto}
+.st2-axis{stroke:var(--line);stroke-width:1}
+.st2-bin{fill:var(--emerald-soft,#3aa684)}
+.st2-bout{fill:var(--rust)}
+.st2-sel{fill:color-mix(in srgb,var(--ink) 7%,transparent)}
+.st2-tick{font-size:10px;font-weight:600;text-anchor:middle;fill:var(--ink-soft)}
+.st2-tick.on{font-weight:800;fill:var(--ink)}
+.st2-avg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+.st2-avg div{display:grid;gap:2px;padding:9px 8px;border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent);text-align:center}
+.st2-avg small{font-size:11px;color:var(--ink-soft)}
+.st2-avg b{font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.st2-eqs{display:grid;gap:2px;margin-bottom:12px}
+.st2-eq{display:grid;grid-template-columns:18px 1fr auto;align-items:baseline;gap:6px;padding:6px 4px;font-size:14px}
+.st2-eq b{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.st2-sign{font-weight:800;color:var(--ink-soft);text-align:center}
+.st2-eq.total{margin-top:4px;padding:10px 8px;border-top:2px solid var(--line);font-weight:800}
+.st2-eq.total b{font-size:19px}
+.st2-sub{margin:16px 2px 8px;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft)}
+.st2-loans{display:grid;gap:8px}
+.st2-loan{display:grid;gap:5px;padding:10px 12px;border-radius:14px;border:1px solid var(--glass-edge,var(--line));background:var(--glass-card,var(--card))}
+.st2-loan-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.st2-loan-top b{font-size:14px}
+.st2-loan-top strong{font-size:15px;font-weight:800;color:var(--rust);font-variant-numeric:tabular-nums}
+.st2-loan-bar{height:7px;border-radius:99px;background:color-mix(in srgb,var(--ink) 9%,transparent);overflow:hidden}
+.st2-loan-bar i{display:block;height:100%;border-radius:99px;background:var(--emerald-soft,#3aa684)}
+.st2-loan small{font-size:11.5px;color:var(--ink-soft)}
+.st2-small{display:grid;gap:0;border-radius:14px;border:1px solid var(--glass-edge,var(--line));background:var(--glass-card,var(--card));padding:4px 12px}
+.st2-small>div{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent);font-size:13.5px}
+.st2-small>div:last-child{border-bottom:0}
+.st2-small span{display:grid;line-height:1.2}
+.st2-small small{font-size:11px;color:var(--ink-soft)}
+.st2-small b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.st2-small .tot{font-weight:800}
+/* 2.2.0 — Conti: liquidità per conto in una barra sola (al posto di anello e bolle) */
+html:root body #views #view-accounts .acc-share{display:block;margin:12px 0 4px;text-align:left}
+html:root body #views #view-accounts .acc-share[hidden]{display:none}
+.acc-stack-t{margin:0 2px 6px;font-size:11.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft)}
+.acc-stack{display:flex;gap:3px;height:26px;border-radius:9px;overflow:hidden}
+.acc-stack i{display:flex;align-items:center;min-width:6px;overflow:hidden;font-style:normal}
+.acc-stack em{padding:0 8px;font-style:normal;font-size:11.5px;font-weight:800;color:#fff;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.25)}
+.acc-stack-leg{list-style:none;margin:9px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}
+.acc-stack-leg li{display:flex;align-items:center;gap:6px;font-size:13px}
+.acc-stack-leg i{width:10px;height:10px;border-radius:3px;flex:none}
+.acc-stack-leg span{font-weight:700;color:var(--ink)}
+.acc-stack-leg b{font-weight:800;color:var(--ink-soft);font-variant-numeric:tabular-nums}
