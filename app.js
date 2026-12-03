@@ -3290,7 +3290,7 @@ function renderSt2Trend(){
   for(let k=11;k>=0;k--){ const d=new Date(ty,tm-1-k,1), key=`${d.getFullYear()}-${pad2(d.getMonth()+1)}`; if(key<first) continue; pts.push({key,...st2Month(d.getFullYear(),d.getMonth())}); }
   if(!pts.length){ box.innerHTML=`<div class="st2-head"><h2>Andamento nei mesi</h2></div><p class="empty-hint">Ancora nessun movimento.</p>`; return; }
   const sel=`${viewYear}-${pad2(viewMonth+1)}`;
-  const W=340,Hh=170,pl=6,pr=6,pt=18,pb=24, max=Math.max(1,...pts.map(p=>Math.max(p.income,p.expense)));
+  const W=340,Hh=140,pl=6,pr=6,pt=18,pb=24, max=Math.max(1,...pts.map(p=>Math.max(p.income,p.expense)));
   const n=pts.length, slot=(W-pl-pr)/n, bw=Math.min(14,slot*0.32), Y=v=>pt+(Hh-pt-pb)*(1-v/max);
   let g=`<line x1="${pl}" x2="${W-pr}" y1="${Hh-pb}" y2="${Hh-pb}" class="st2-axis"/>`;
   pts.forEach((p,i)=>{ const cx=pl+slot*i+slot/2, on=p.key===sel;
